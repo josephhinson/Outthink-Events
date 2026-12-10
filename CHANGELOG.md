@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+- Multi-day events: a "Multi-day event" checkbox adds a Start Date; the date becomes the End Date and still controls roll-off.
+- Lists sort by start date; events in progress stay upcoming until their last day; year timeframes go by start date.
+- New template data: `is_multiday`, `start_*`, `day_range`, `month_range`, `date_range_label`, `date_range_long`. Plugin templates, the admin list, Quick Edit and the abilities (`start_date`) support ranges.
+- One-time update gives existing events a start date.
+
 ## 1.8.2
 - `[past_events timeframe="2026"]`: a four-digit year shows that calendar year's past events.
 

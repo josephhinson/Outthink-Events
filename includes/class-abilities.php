@@ -25,12 +25,13 @@ class Outthink_Events_Abilities {
 	 * Ability input name => event meta key.
 	 */
 	const META_MAP = array(
-		'venue'    => 'ot_e_venue',
-		'location' => 'ot_e_location',
-		'date'     => 'ot_e_date',
-		'time'     => 'ot_e_time',
-		'link'     => 'ot_e_link',
-		'link_to'  => 'ot_e_link_to',
+		'venue'      => 'ot_e_venue',
+		'location'   => 'ot_e_location',
+		'start_date' => 'ot_e_start_date',
+		'date'       => 'ot_e_date',
+		'time'       => 'ot_e_time',
+		'link'       => 'ot_e_link',
+		'link_to'    => 'ot_e_link_to',
 	);
 
 	public function __construct() {
@@ -58,7 +59,7 @@ class Outthink_Events_Abilities {
 			'outthink-events/create-event',
 			array(
 				'label'               => __( 'Create event', 'outthink-events' ),
-				'description'         => __( 'Create an event. Dates are YYYY-MM-DD. New events are drafts unless status is "publish"; only published events appear in event lists on the site. Category slugs that do not exist yet are created. Call list-events first to avoid duplicates.', 'outthink-events' ),
+				'description'         => __( 'Create an event. Dates are YYYY-MM-DD; for a multi-day event, "date" is the last day and "start_date" the first. New events are drafts unless status is "publish"; only published events appear in event lists on the site. Category slugs that do not exist yet are created. Call list-events first to avoid duplicates.', 'outthink-events' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -102,7 +103,7 @@ class Outthink_Events_Abilities {
 			'outthink-events/list-events',
 			array(
 				'label'               => __( 'List events', 'outthink-events' ),
-				'description'         => __( 'List events, ordered by event date. Use it to check for duplicates before creating an event. Includes drafts and private events.', 'outthink-events' ),
+				'description'         => __( 'List events, ordered by start date (multi-day events have start_date before date). Use it to check for duplicates before creating an event. Includes drafts and private events.', 'outthink-events' ),
 				'category'            => self::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -228,8 +229,13 @@ class Outthink_Events_Abilities {
 			),
 			'date'        => array(
 				'type'        => 'string',
-				'description' => __( 'Event date as YYYY-MM-DD.', 'outthink-events' ),
+				'description' => __( 'Event date as YYYY-MM-DD. For a multi-day event, the last day (it controls when the event drops off the upcoming list).', 'outthink-events' ),
 				'pattern'     => '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
+			),
+			'start_date'  => array(
+				'type'        => 'string',
+				'description' => __( 'First day of a multi-day event, YYYY-MM-DD. Omit, or pass an empty string, for a single-day event.', 'outthink-events' ),
+				'pattern'     => '^([0-9]{4}-[0-9]{2}-[0-9]{2})?$',
 			),
 			'time'        => array(
 				'type'        => 'string',
@@ -268,7 +274,8 @@ class Outthink_Events_Abilities {
 			'id'         => array( 'type' => 'integer' ),
 			'title'      => array( 'type' => 'string' ),
 			'status'     => array( 'type' => 'string' ),
-			'date'       => array( 'type' => 'string', 'description' => 'YYYY-MM-DD, or empty' ),
+			'start_date' => array( 'type' => 'string', 'description' => 'First day, YYYY-MM-DD (same as date for single-day events), or empty' ),
+			'date'       => array( 'type' => 'string', 'description' => 'Last day, YYYY-MM-DD, or empty' ),
 			'time'       => array( 'type' => 'string' ),
 			'venue'      => array( 'type' => 'string' ),
 			'location'   => array( 'type' => 'string' ),
@@ -381,9 +388,15 @@ class Outthink_Events_Abilities {
 					),
 			),
 			'orderby'        => array(
-				'event_date' => 'ASC',
-				'title'      => 'ASC',
+				'event_start' => 'ASC',
+				'title'       => 'ASC',
 			),
+		);
+		// Sorted by when events begin; undated events can't be upcoming, so EXISTS is safe here.
+		$query['meta_query']['event_start'] = array(
+			'key'     => 'ot_e_start_date',
+			'compare' => 'EXISTS',
+			'type'    => 'NUMERIC',
 		);
 
 		$categories = array_filter( array_map( 'sanitize_title', explode( ',', (string) ( $input['category'] ?? '' ) ) ) );
@@ -449,6 +462,9 @@ class Outthink_Events_Abilities {
 			if ( array_key_exists( $name, $input ) ) {
 				$raw[ $key ] = $input[ $name ];
 			}
+		}
+		if ( isset( $raw['ot_e_start_date'] ) && '' !== $raw['ot_e_start_date'] && ! self::is_valid_date( $raw['ot_e_start_date'] ) ) {
+			return new WP_Error( 'ot_events_invalid_date', __( 'The start date must be a real calendar date written as YYYY-MM-DD.', 'outthink-events' ), array( 'status' => 400 ) );
 		}
 		if ( isset( $raw['ot_e_date'] ) && ! self::is_valid_date( $raw['ot_e_date'] ) ) {
 			return new WP_Error( 'ot_events_invalid_date', __( 'The date must be a real calendar date written as YYYY-MM-DD.', 'outthink-events' ), array( 'status' => 400 ) );
@@ -580,12 +596,15 @@ class Outthink_Events_Abilities {
 	 */
 	private static function format_event( $post, $full ) {
 		$timestamp = (int) get_post_meta( $post->ID, 'ot_e_date', true );
+		$start     = (int) get_post_meta( $post->ID, 'ot_e_start_date', true );
+		$start     = $start && $start < $timestamp ? $start : $timestamp;
 		$terms     = wp_get_object_terms( $post->ID, Outthink_Events::TAXONOMY, array( 'fields' => 'slugs' ) );
 
 		$event = array(
 			'id'         => (int) $post->ID,
 			'title'      => (string) $post->post_title,
 			'status'     => $post->post_status,
+			'start_date' => $start ? gmdate( 'Y-m-d', $start ) : '',
 			'date'       => $timestamp ? gmdate( 'Y-m-d', $timestamp ) : '',
 			'time'       => (string) get_post_meta( $post->ID, 'ot_e_time', true ),
 			'venue'      => (string) get_post_meta( $post->ID, 'ot_e_venue', true ),

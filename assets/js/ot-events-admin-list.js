@@ -22,6 +22,7 @@
 		const fields = {
 			ot_e_venue: data.dataset.venue,
 			ot_e_location: data.dataset.location,
+			ot_e_start_date: data.dataset.startDate,
 			ot_e_date: data.dataset.date,
 			ot_e_time: data.dataset.time,
 			ot_e_link: data.dataset.link,

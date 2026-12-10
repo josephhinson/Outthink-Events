@@ -74,27 +74,38 @@ class Outthink_Events_Admin_List {
 		switch ( $column ) {
 			case 'ot_event_date':
 				$timestamp = (int) get_post_meta( $post_id, 'ot_e_date', true );
+				$start     = (int) get_post_meta( $post_id, 'ot_e_start_date', true );
+				$multiday  = $start && $timestamp && $start < $timestamp;
 				if ( ! $timestamp ) {
 					echo '<span class="ot-events-missing">' . esc_html__( 'No date', 'outthink-events' ) . '</span>';
 				} else {
 					$past = $timestamp < Outthink_Events::today();
+					if ( $past ) {
+						$note = __( 'Past', 'outthink-events' );
+					} elseif ( $multiday ) {
+						/* translators: %d: number of days */
+						$note = sprintf( __( '%d days', 'outthink-events' ), (int) round( ( $timestamp - $start ) / DAY_IN_SECONDS ) + 1 );
+					} else {
+						$note = wp_date( 'l', $timestamp, new DateTimeZone( 'UTC' ) );
+					}
 					printf(
 						'<time datetime="%1$s" class="%2$s"><strong>%3$s</strong><br>%4$s</time>',
-						esc_attr( gmdate( 'Y-m-d', $timestamp ) ),
+						esc_attr( gmdate( 'Y-m-d', $multiday ? $start : $timestamp ) ),
 						$past ? 'ot-events-past' : '',
-						esc_html( wp_date( 'M j, Y', $timestamp, new DateTimeZone( 'UTC' ) ) ),
-						esc_html( $past ? __( 'Past', 'outthink-events' ) : wp_date( 'l', $timestamp, new DateTimeZone( 'UTC' ) ) )
+						esc_html( Outthink_Events::date_range( $start, $timestamp )['label'] ),
+						esc_html( $note )
 					);
 				}
 				// Current values for Quick Edit (read by assets/js/ot-events-admin-list.js).
 				printf(
-					'<div class="hidden ot-events-inline-data" data-venue="%1$s" data-location="%2$s" data-date="%3$s" data-time="%4$s" data-link="%5$s" data-link-to="%6$s"></div>',
+					'<div class="hidden ot-events-inline-data" data-venue="%1$s" data-location="%2$s" data-date="%3$s" data-time="%4$s" data-link="%5$s" data-link-to="%6$s" data-start-date="%7$s"></div>',
 					esc_attr( get_post_meta( $post_id, 'ot_e_venue', true ) ),
 					esc_attr( get_post_meta( $post_id, 'ot_e_location', true ) ),
 					esc_attr( $timestamp ? wp_date( 'F j, Y', $timestamp, new DateTimeZone( 'UTC' ) ) : '' ),
 					esc_attr( get_post_meta( $post_id, 'ot_e_time', true ) ),
 					esc_attr( get_post_meta( $post_id, 'ot_e_link', true ) ),
-					esc_attr( Outthink_Events::get_link_to( $post_id ) )
+					esc_attr( Outthink_Events::get_link_to( $post_id ) ),
+					esc_attr( $multiday ? wp_date( 'F j, Y', $start, new DateTimeZone( 'UTC' ) ) : '' )
 				);
 				break;
 
@@ -170,22 +181,33 @@ class Outthink_Events_Admin_List {
 		$orderby = $query->get( 'orderby' );
 		$order   = strtoupper( (string) $query->get( 'order' ) );
 
+		// Upcoming / Past go by the end date; the list is sorted by start date.
 		$meta_query = array();
 		if ( 'upcoming' === $when ) {
-			$meta_query['event_date'] = self::date_clause( '>=' );
+			$meta_query['event_date']  = self::date_clause( '>=' );
+			$meta_query['event_start'] = array(
+				'key'     => 'ot_e_start_date',
+				'compare' => 'EXISTS',
+				'type'    => 'NUMERIC',
+			);
 		} elseif ( 'past' === $when ) {
-			$meta_query['event_date'] = self::date_clause( '<' );
+			$meta_query['event_date']  = self::date_clause( '<' );
+			$meta_query['event_start'] = array(
+				'key'     => 'ot_e_start_date',
+				'compare' => 'EXISTS',
+				'type'    => 'NUMERIC',
+			);
 		} else {
 			// Keep undated events in the list while still sorting by date.
 			$meta_query = array(
-				'relation'   => 'OR',
-				'event_date' => array(
-					'key'     => 'ot_e_date',
+				'relation'    => 'OR',
+				'event_start' => array(
+					'key'     => 'ot_e_start_date',
 					'compare' => 'EXISTS',
 					'type'    => 'NUMERIC',
 				),
-				'no_date'    => array(
-					'key'     => 'ot_e_date',
+				'no_date'     => array(
+					'key'     => 'ot_e_start_date',
 					'compare' => 'NOT EXISTS',
 				),
 			);
@@ -217,8 +239,8 @@ class Outthink_Events_Admin_List {
 			$query->set(
 				'orderby',
 				array(
-					'event_date' => 'ASC' === $order ? 'ASC' : 'DESC',
-					'title'      => 'ASC',
+					'event_start' => 'ASC' === $order ? 'ASC' : 'DESC',
+					'title'       => 'ASC',
 				)
 			);
 		}
@@ -339,6 +361,11 @@ class Outthink_Events_Admin_List {
 		<fieldset class="inline-edit-col-right ot-events-quick-edit">
 			<div class="inline-edit-col">
 				<span class="title inline-edit-categories-label"><?php esc_html_e( 'Event Details', 'outthink-events' ); ?></span>
+				<input type="hidden" name="ot_e_multiday" value="1">
+				<label>
+					<span class="title"><?php esc_html_e( 'Start date', 'outthink-events' ); ?></span>
+					<span class="input-text-wrap"><input type="text" name="ot_e_start_date" autocomplete="off" placeholder="<?php esc_attr_e( 'Multi-day events only', 'outthink-events' ); ?>"></span>
+				</label>
 				<label>
 					<span class="title"><?php esc_html_e( 'Date', 'outthink-events' ); ?></span>
 					<span class="input-text-wrap"><input type="text" name="ot_e_date" autocomplete="off" placeholder="<?php esc_attr_e( 'e.g. March 14, 2027', 'outthink-events' ); ?>"></span>
@@ -367,7 +394,7 @@ class Outthink_Events_Admin_List {
 						<option value="none"><?php esc_html_e( 'No link', 'outthink-events' ); ?></option>
 					</select>
 				</label>
-				<p class="description"><?php esc_html_e( 'Dates can be typed in any common format. An unreadable date keeps the saved one.', 'outthink-events' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Dates can be typed in any common format. For a multi-day event, Date is the last day; leave Start date empty for a single-day event. An unreadable date keeps the saved one.', 'outthink-events' ); ?></p>
 			</div>
 		</fieldset>
 		<?php

@@ -24,8 +24,13 @@ if ( ! $event['timestamp'] && ! $event['time'] && ! $event['venue'] && ! $event[
 	<?php endif; ?>
 	<dl>
 		<?php if ( $event['timestamp'] ) : ?>
-			<dt><?php esc_html_e( 'Date', 'outthink-events' ); ?></dt>
-			<dd class="ot-event-details__date"><time datetime="<?php echo esc_attr( $event['iso_date'] ); ?>"><?php echo esc_html( $event['date_label'] ); ?></time></dd>
+			<?php if ( $event['is_multiday'] ) : ?>
+				<dt><?php esc_html_e( 'Dates', 'outthink-events' ); ?></dt>
+				<dd class="ot-event-details__date"><time datetime="<?php echo esc_attr( $event['start_iso_date'] ); ?>"><?php echo esc_html( $event['date_range_long'] ); ?></time></dd>
+			<?php else : ?>
+				<dt><?php esc_html_e( 'Date', 'outthink-events' ); ?></dt>
+				<dd class="ot-event-details__date"><time datetime="<?php echo esc_attr( $event['iso_date'] ); ?>"><?php echo esc_html( $event['date_label'] ); ?></time></dd>
+			<?php endif; ?>
 		<?php endif; ?>
 		<?php if ( $event['time'] ) : ?>
 			<dt><?php esc_html_e( 'Time', 'outthink-events' ); ?></dt>

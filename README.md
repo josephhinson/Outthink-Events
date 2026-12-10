@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.8.2) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.9.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -41,21 +41,24 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 | Excerpt | Post excerpt | Optional |
 | Venue | Meta `ot_e_venue` | Plain text name of the place, e.g. `The Fox Theatre` |
 | Location | Meta `ot_e_location` | Plain text city/area, e.g. `St Louis, MO` |
-| Date | Meta `ot_e_date` | Unix timestamp, midnight UTC of the event day. Typed as freeform text ("March 1", "3/1/27", "next Friday") with a live preview; a year-less date that has passed rolls to next year |
+| Date (end date) | Meta `ot_e_date` | Unix timestamp, midnight UTC of the event day, or the **last** day of a multi-day event. This date decides when an event leaves the upcoming list. Typed as freeform text ("March 1", "3/1/27", "next Friday") with a live preview; a year-less date that has passed rolls to next year |
+| Start date | Meta `ot_e_start_date` | Same format. The first day of a multi-day event; for single-day events it equals `ot_e_date`. Kept in step automatically (see below) |
 | Time | Meta `ot_e_time` | Freeform text, e.g. `12pm ET`, `9–5pm` (not parsed) |
 | Venue link | Meta `ot_e_link` | Optional external URL |
 | Details link to | Meta `ot_e_link_to` | `local` (the event's own page), `venue` (the venue link) or `none` (no link, and **no event page**, see §2a). Defaults to `venue` when a venue link exists; `venue` falls back to `local` without one |
 | Categories | Taxonomy `event-category` | Hierarchical; used for filtering lists. The `private` category makes an event private (§2a) |
 
-**Which events appear in lists:** published, with a date of today or later (site timezone), soonest first (ties by title). Undated events never appear in lists.
+**Which events appear in lists:** published, with an (end) date of today or later (site timezone), sorted by **start date**, soonest first (ties by title). An event in progress stays upcoming until its last day ends. Undated events never appear in lists.
+
+**Multi-day events.** The editor box has a **Multi-day event** checkbox. Ticking it shows a **Start Date** field and relabels the date **End Date**. Whether an event is multi-day isn't stored separately: it is multi-day when its start date is before its end date. Unticking the box makes it a single-day event again. A start date after the end date is swapped. Every dated event has a start date: when only the date changes (Quick Edit, code, imports), a single-day event's start date follows it, while a multi-day event keeps its start date unless the new end date falls before it. Events created before 1.9.0 were given a start date equal to their date by a one-time update.
 
 ### Events list in the admin
 
-**Events → All Events** shows every field as a column: Event Date (with "Past" or the weekday), Event, Time, Venue, Location, Details Link (event page, venue link with its host, "No link" or "Private: no link"), Event Categories and Published.
+**Events → All Events** shows every field as a column: Event Date (the date or range, e.g. "Jan 12–15, 2027", with "Past", the number of days, or the weekday), Event, Time, Venue, Location, Details Link (event page, venue link with its host, "No link" or "Private: no link"), Event Categories and Published.
 
-- Sorted by event date by default (newest first). Click Event Date, Venue or Location to sort by them.
+- Sorted by start date by default (newest first). Click Event Date, Venue or Location to sort by them.
 - **Upcoming** (soonest first) and **Past** views sit next to All / Published / Drafts, and a category dropdown filters the list.
-- **Quick Edit** includes date, time, venue, location, link and "Link to". Dates can be typed in any format the editor box accepts; an unreadable date keeps the saved one.
+- **Quick Edit** includes start date (leave empty for a single-day event), date (the last day), time, venue, location, link and "Link to". Dates can be typed in any format the editor box accepts; an unreadable date keeps the saved one.
 
 ---
 
@@ -77,7 +80,7 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 
 - `timeframe` limits the list in one of two ways:
   - **A length of time back from today:** `"90 days"`, `"2 weeks"`, `"6 months"`, `"1 year"` (a number plus day/week/month/year). Each event rolls off once it is older than the timeframe, including on cached pages.
-  - **A calendar year:** `"2026"` shows the past events dated January 1–December 31 of that year. They never roll off; during the current year, events join the list as each one passes. A future year shows nothing (the section stays hidden).
+  - **A calendar year:** `"2026"` shows the past events that started between January 1 and December 31 of that year. They never roll off; during the current year, events join the list as each one passes. A future year shows nothing (the section stays hidden).
 
   Omit it to show all past events. An unrecognized value shows all past events and leaves an HTML comment for editors.
 - `limit`, `category` and `layout` work as for `[events]`. The same templates and layouts are used. Templates can check `$args['when']` (`'upcoming'` or `'past'`) to vary wording, e.g. "Recap" instead of "Event Details".
@@ -185,7 +188,7 @@ Each prepared event is an array (escape on output; `content` is already-rendered
 | `venue` | `The Fox Theatre` | May be empty |
 | `location` | `St Louis, MO` | May be empty |
 | `time` | `12pm ET` | May be empty |
-| `timestamp` | `1803945600` | Midnight UTC of the event day |
+| `timestamp` | `1803945600` | Midnight UTC of the event day (the **last** day for multi-day events; `day`, `month` … `date_label` below are that day too) |
 | `iso_date` | `2027-03-01` | For `<time datetime>` |
 | `day` | `1` | Day of month, no leading zero |
 | `weekday` | `Monday` | |
@@ -195,6 +198,12 @@ Each prepared event is an array (escape on output; `content` is already-rendered
 | `month_key` | `2027-03` | For grouping by month |
 | `year` | `2027` | |
 | `date_label` | `Monday, March 1st, 2027` | |
+| `is_multiday` | `true` | Start date before end date |
+| `start_timestamp`, `start_iso_date`, `start_day`, `start_weekday`, `start_month`, `start_month_short`, `start_month_slug`, `start_month_key`, `start_year` | `2027-01-12`, `12`, … | Same as the values above, for the first day. For single-day events they equal them. Group lists by `start_month_key` |
+| `day_range` | `12–15` · `30–2` | Day, or day range for multi-day events (across months: start day–end day) |
+| `month_range` | `Jan` · `Jan–Feb` | Month, or month range when the event crosses months |
+| `date_range_label` | `Jan 12–15, 2027` · `Jan 30 – Feb 2, 2027` · `Dec 30, 2026 – Jan 2, 2027` | Short date or range |
+| `date_range_long` | `Tuesday, January 12 – Friday, January 15, 2027` | Long date or range |
 | `is_past` | `false` | True on single pages for past events, and for every event in `[past_events]` |
 | `expires` | `1803967200` | Unix time the event's day ends (site timezone) |
 | `permalink` | `https://site/event/local-event/` | Event's own page |
@@ -387,14 +396,14 @@ On WordPress 6.9+ the plugin registers four [Abilities API](https://developer.wo
 
 | Ability | Input | Permission |
 |---|---|---|
-| `outthink-events/create-event` | `title`*, `date`* (`YYYY-MM-DD`), `description` (HTML → post content), `excerpt`, `venue`, `location`, `time` (free text), `link` (URL), `link_to` (`local`/`venue`/`none`), `categories` (slugs; missing ones are created), `status` (`publish`/`draft`, default **`draft`**) | `edit_posts`; publishing needs `publish_posts`, new categories need the term-editing capability |
+| `outthink-events/create-event` | `title`*, `date`* (`YYYY-MM-DD`; the last day for multi-day events), `start_date` (`YYYY-MM-DD`, first day of a multi-day event; omit or `""` for single-day), `description` (HTML → post content), `excerpt`, `venue`, `location`, `time` (free text), `link` (URL), `link_to` (`local`/`venue`/`none`), `categories` (slugs; missing ones are created), `status` (`publish`/`draft`, default **`draft`**) | `edit_posts`; publishing needs `publish_posts`, new categories need the term-editing capability |
 | `outthink-events/update-event` | `id`* plus any create field; only fields passed change. `categories` replaces the list; an empty string clears venue/location/time/link | `edit_post` on that event |
 | `outthink-events/list-events` | `upcoming_only` (default `true`), `category` (slug or comma list), `status` (`publish`/`draft`/`any`, default `any`), `limit` (1–200, default 50). Read-only | `edit_posts` |
 | `outthink-events/delete-event` | `id`*. Moves the event to the trash (restorable). Destructive | `edit_post` and `delete_post` on that event |
 
 \* required
 
-Create and update return the event: `id`, `title`, `status`, `date`, `time`, `venue`, `location`, `link`, `link_to`, `categories`, `permalink`, `description`, `excerpt`. List returns `count` and `events` with the same fields minus description and excerpt.
+Create and update return the event: `id`, `title`, `status`, `start_date` (equals `date` for single-day events), `date`, `time`, `venue`, `location`, `link`, `link_to`, `categories`, `permalink`, `description`, `excerpt`. List returns `count` and `events` with the same fields minus description and excerpt.
 
 Fields go through the same sanitizing as the editor box (`Outthink_Events::sanitize_fields()` / `save_fields()`), and dates are stored the same way (midnight-UTC timestamp in `ot_e_date`). Impossible dates (`2027-02-30`) and invalid URLs are rejected rather than saved.
 

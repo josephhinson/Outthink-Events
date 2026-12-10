@@ -20,9 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Grouped by the month each event starts in.
 $months = array();
 foreach ( $events as $event ) {
-	$months[ $event['month_key'] ][] = $event;
+	$months[ $event['start_month_key'] ][] = $event;
 }
 $row = 0;
 ?>
@@ -39,12 +40,21 @@ $row = 0;
 	</thead>
 	<?php foreach ( $months as $month_events ) : ?>
 	<tbody class="ot-month" data-ot-group>
-		<tr class="month month-<?php echo esc_attr( $month_events[0]['month_slug'] ); ?>">
-			<td colspan="4"><?php echo esc_html( $month_events[0]['month'] ); ?></td>
+		<tr class="month month-<?php echo esc_attr( $month_events[0]['start_month_slug'] ); ?>">
+			<td colspan="4"><?php echo esc_html( $month_events[0]['start_month'] ); ?></td>
 		</tr>
 		<?php foreach ( $month_events as $event ) : ?>
 		<tr class="ot_e_data<?php echo ( 0 === $row++ % 2 ) ? ' even' : ''; ?><?php echo $event['is_private'] ? ' is-private' : ''; ?>"<?php echo $event['attributes']; // phpcs:ignore WordPress.Security.EscapeOutput -- built by prepare_event(). ?>>
-			<td class="e_date"><?php echo esc_html( $event['day'] ); ?></td>
+			<td class="e_date">
+				<?php
+				// "12", "12–15", or "30 – Feb 2" when the event runs into the next month.
+				echo esc_html(
+					$event['is_multiday'] && $event['start_month_key'] !== $event['month_key']
+						? $event['start_day'] . ' – ' . $event['month_short'] . ' ' . $event['day']
+						: $event['day_range']
+				);
+				?>
+			</td>
 			<td class="e_location">
 				<?php if ( $event['venue'] && ! $event['is_private'] ) : ?>
 					<span class="event_venue"><?php echo esc_html( $event['venue'] ); ?></span>

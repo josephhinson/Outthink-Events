@@ -80,3 +80,26 @@
 	padding: 0;
 	border-right: 0;
 }
+
+/* Dates cell: "Multi-day event" toggle, optional Start Date, then the (end) date. */
+.ot-events-field .ot-events-multiday {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 400;
+}
+
+.ot-events-start {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ot-events-start[hidden] {
+	display: none;
+}
+
+.ot-events-start > label,
+.ot-events-field--dates > label[for="ot_e_date"] {
+	font-weight: 600;
+}

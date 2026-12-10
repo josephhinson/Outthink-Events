@@ -18,7 +18,13 @@ class Outthink_Events {
 	const LINK_TO   = array( 'local', 'venue', 'none' );
 
 	/** Event meta keys saved from the editor box and the Abilities API. */
-	const META_FIELDS = array( 'ot_e_venue', 'ot_e_location', 'ot_e_date', 'ot_e_time', 'ot_e_link', 'ot_e_link_to' );
+	const META_FIELDS = array( 'ot_e_venue', 'ot_e_location', 'ot_e_start_date', 'ot_e_date', 'ot_e_time', 'ot_e_link', 'ot_e_link_to' );
+
+	/** Bumped when stored data needs a one-time update (see maybe_migrate()). */
+	const DB_VERSION = 2;
+
+	/** @var array<int, int> End dates before an update, so the start date can follow single-day events. */
+	private static $previous_end = array();
 
 	/** @var string Kept for backwards compatibility with code that read $OutthinkEvents->post_type. */
 	public $post_type = self::POST_TYPE;
@@ -26,6 +32,12 @@ class Outthink_Events {
 	public function __construct() {
 		add_action( 'init', array( $this, 'register_content_types' ), 0 );
 		add_action( 'admin_init', array( $this, 'maybe_upgrade' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_migrate' ), 20 );
+		// Keep ot_e_start_date in step with ot_e_date, however the date is changed.
+		add_filter( 'update_post_metadata', array( __CLASS__, 'remember_end_date' ), 10, 3 );
+		add_action( 'added_post_meta', array( __CLASS__, 'sync_start_date' ), 10, 4 );
+		add_action( 'updated_post_meta', array( __CLASS__, 'sync_start_date' ), 10, 4 );
+		add_action( 'deleted_post_meta', array( __CLASS__, 'delete_start_date' ), 10, 3 );
 		add_action( 'add_meta_boxes_' . self::POST_TYPE, array( $this, 'add_metabox' ) );
 		add_action( 'save_post_' . self::POST_TYPE, array( $this, 'save_postdata' ), 10, 2 );
 		add_action( 'widgets_init', array( $this, 'register_widget' ) );
@@ -106,12 +118,15 @@ class Outthink_Events {
 		);
 
 		$meta = array(
-			'ot_e_venue'    => array( 'string', 'sanitize_text_field' ),
-			'ot_e_location' => array( 'string', 'sanitize_text_field' ),
-			'ot_e_link'     => array( 'string', 'esc_url_raw' ),
-			'ot_e_time'     => array( 'string', 'sanitize_text_field' ),
-			'ot_e_date'     => array( 'integer', 'absint' ),
-			'ot_e_link_to'  => array( 'string', array( __CLASS__, 'sanitize_link_to' ) ),
+			'ot_e_venue'      => array( 'string', 'sanitize_text_field' ),
+			'ot_e_location'   => array( 'string', 'sanitize_text_field' ),
+			'ot_e_link'       => array( 'string', 'esc_url_raw' ),
+			'ot_e_time'       => array( 'string', 'sanitize_text_field' ),
+			// The event's (last) day; controls roll-off.
+			'ot_e_date'       => array( 'integer', 'absint' ),
+			// First day: same as ot_e_date for single-day events.
+			'ot_e_start_date' => array( 'integer', 'absint' ),
+			'ot_e_link_to'    => array( 'string', array( __CLASS__, 'sanitize_link_to' ) ),
 		);
 		foreach ( $meta as $key => list( $type, $sanitize ) ) {
 			register_post_meta(
@@ -195,31 +210,50 @@ class Outthink_Events {
 		$args['when'] = $past ? 'past' : 'upcoming';
 		$today        = self::today();
 
+		// Upcoming vs past goes by the end date (an event in progress is still upcoming);
+		// a calendar-year timeframe goes by the start date (the year an event began).
 		if ( $past ) {
-			$since       = self::timeframe_start( $args['timeframe'] );
-			$until       = self::timeframe_end( $args['timeframe'] );
-			$until       = $until ? min( $until, $today - 1 ) : $today - 1;
-			$date_clause = $since
-				? array(
-					'key'     => 'ot_e_date',
-					'value'   => array( $since, $until ),
-					'compare' => 'BETWEEN',
-					'type'    => 'NUMERIC',
-				)
-				: array(
+			$meta_query = array(
+				'event_date' => array(
 					'key'     => 'ot_e_date',
 					'value'   => $today,
 					'compare' => '<',
 					'type'    => 'NUMERIC',
+				),
+			);
+			$since      = self::timeframe_start( $args['timeframe'] );
+			$until      = self::timeframe_end( $args['timeframe'] );
+			if ( $until ) {
+				$meta_query['in_year'] = array(
+					'key'     => 'ot_e_start_date',
+					'value'   => array( $since, $until ),
+					'compare' => 'BETWEEN',
+					'type'    => 'NUMERIC',
 				);
+			} elseif ( $since ) {
+				$meta_query['event_date'] = array(
+					'key'     => 'ot_e_date',
+					'value'   => array( $since, $today - 1 ),
+					'compare' => 'BETWEEN',
+					'type'    => 'NUMERIC',
+				);
+			}
 		} else {
-			$date_clause = array(
-				'key'     => 'ot_e_date',
-				'value'   => $today,
-				'compare' => '>=',
-				'type'    => 'NUMERIC',
+			$meta_query = array(
+				'event_date' => array(
+					'key'     => 'ot_e_date',
+					'value'   => $today,
+					'compare' => '>=',
+					'type'    => 'NUMERIC',
+				),
 			);
 		}
+		// Sorted by when events begin.
+		$meta_query['event_start'] = array(
+			'key'     => 'ot_e_start_date',
+			'compare' => 'EXISTS',
+			'type'    => 'NUMERIC',
+		);
 
 		$query = array(
 			'post_type'      => self::POST_TYPE,
@@ -228,12 +262,11 @@ class Outthink_Events {
 			'no_found_rows'  => true,
 			// Private events stay in lists; templates show them without details.
 			Outthink_Events_Privacy::INCLUDE_PRIVATE => true,
-			'meta_query'     => array(
-				'event_date' => $date_clause,
-			),
+			'meta_query'     => $meta_query,
 			'orderby'        => array(
-				'event_date' => $past ? 'DESC' : 'ASC',
-				'title'      => 'ASC',
+				'event_start' => $past ? 'DESC' : 'ASC',
+				'event_date'  => $past ? 'DESC' : 'ASC',
+				'title'       => 'ASC',
 			),
 		);
 
@@ -331,6 +364,9 @@ class Outthink_Events {
 	public static function prepare_event( $post, $with_content = true ) {
 		$post      = get_post( $post );
 		$timestamp = (int) get_post_meta( $post->ID, 'ot_e_date', true );
+		$start     = (int) get_post_meta( $post->ID, 'ot_e_start_date', true );
+		$start     = $start && $start < $timestamp ? $start : $timestamp;
+		$range     = self::date_range( $start, $timestamp );
 		$venue_url = (string) get_post_meta( $post->ID, 'ot_e_link', true );
 		$link_to   = self::get_link_to( $post->ID );
 		$utc       = new DateTimeZone( 'UTC' );
@@ -352,44 +388,118 @@ class Outthink_Events {
 		$has_page   = ! $is_private && 'none' !== $link_to;
 
 		$event = array(
-			'id'               => $post->ID,
-			'title'            => get_the_title( $post ),
-			'content'          => $with_content ? apply_filters( 'the_content', $post->post_content ) : '',
-			'excerpt'          => has_excerpt( $post ) ? get_the_excerpt( $post ) : '',
-			'venue'            => (string) get_post_meta( $post->ID, 'ot_e_venue', true ),
-			'location'         => (string) get_post_meta( $post->ID, 'ot_e_location', true ),
-			'time'             => (string) get_post_meta( $post->ID, 'ot_e_time', true ),
-			'timestamp'        => $timestamp,
-			'iso_date'         => $timestamp ? gmdate( 'Y-m-d', $timestamp ) : '',
-			'day'              => $timestamp ? wp_date( 'j', $timestamp, $utc ) : '',
-			'weekday'          => $timestamp ? wp_date( 'l', $timestamp, $utc ) : '',
-			'month'            => $timestamp ? wp_date( 'F', $timestamp, $utc ) : '',
-			'month_short'      => $timestamp ? wp_date( 'M', $timestamp, $utc ) : '',
-			'month_slug'       => $timestamp ? strtolower( gmdate( 'F', $timestamp ) ) : '',
-			'month_key'        => $timestamp ? gmdate( 'Y-m', $timestamp ) : '',
-			'year'             => $timestamp ? gmdate( 'Y', $timestamp ) : '',
-			'date_label'       => $timestamp ? wp_date( 'l, F jS, Y', $timestamp, $utc ) : '',
-			'is_past'          => $timestamp && $timestamp < self::today(),
-			'expires'          => $expires,
-			'permalink'        => $permalink,
-			'venue_url'        => $venue_url,
-			'link_to'          => $link_to,
+			'id'                => $post->ID,
+			'title'             => get_the_title( $post ),
+			'content'           => $with_content ? apply_filters( 'the_content', $post->post_content ) : '',
+			'excerpt'           => has_excerpt( $post ) ? get_the_excerpt( $post ) : '',
+			'venue'             => (string) get_post_meta( $post->ID, 'ot_e_venue', true ),
+			'location'          => (string) get_post_meta( $post->ID, 'ot_e_location', true ),
+			'time'              => (string) get_post_meta( $post->ID, 'ot_e_time', true ),
+			'timestamp'         => $timestamp,
+			'iso_date'          => $timestamp ? gmdate( 'Y-m-d', $timestamp ) : '',
+			'day'               => $timestamp ? wp_date( 'j', $timestamp, $utc ) : '',
+			'weekday'           => $timestamp ? wp_date( 'l', $timestamp, $utc ) : '',
+			'month'             => $timestamp ? wp_date( 'F', $timestamp, $utc ) : '',
+			'month_short'       => $timestamp ? wp_date( 'M', $timestamp, $utc ) : '',
+			'month_slug'        => $timestamp ? strtolower( gmdate( 'F', $timestamp ) ) : '',
+			'month_key'         => $timestamp ? gmdate( 'Y-m', $timestamp ) : '',
+			'year'              => $timestamp ? gmdate( 'Y', $timestamp ) : '',
+			'date_label'        => $timestamp ? wp_date( 'l, F jS, Y', $timestamp, $utc ) : '',
+			// Multi-day events. For single-day events the start_* values equal the
+			// end-date values and the ranges are just the one day.
+			'is_multiday'       => $start && $start < $timestamp,
+			'start_timestamp'   => $start,
+			'start_iso_date'    => $start ? gmdate( 'Y-m-d', $start ) : '',
+			'start_day'         => $start ? wp_date( 'j', $start, $utc ) : '',
+			'start_weekday'     => $start ? wp_date( 'l', $start, $utc ) : '',
+			'start_month'       => $start ? wp_date( 'F', $start, $utc ) : '',
+			'start_month_short' => $start ? wp_date( 'M', $start, $utc ) : '',
+			'start_month_slug'  => $start ? strtolower( gmdate( 'F', $start ) ) : '',
+			'start_month_key'   => $start ? gmdate( 'Y-m', $start ) : '',
+			'start_year'        => $start ? gmdate( 'Y', $start ) : '',
+			'day_range'         => $range['day'],
+			'month_range'       => $range['month'],
+			'date_range_label'  => $range['label'],
+			'date_range_long'   => $range['long'],
+			'is_past'           => $timestamp && $timestamp < self::today(),
+			'expires'           => $expires,
+			'permalink'         => $permalink,
+			'venue_url'         => $venue_url,
+			'link_to'           => $link_to,
 			// Private events have no page to link to.
-			'details_url'      => $is_private ? '' : ( array(
+			'details_url'       => $is_private ? '' : ( array(
 				'venue' => $venue_url,
 				'local' => $permalink,
 				'none'  => '',
 			)[ $link_to ] ),
-			'details_external' => ! $is_private && 'venue' === $link_to,
-			'has_page'         => $has_page,
-			'is_private'       => $is_private,
-			'categories'       => $categories,
-			'edit_url'         => current_user_can( 'edit_post', $post->ID ) ? get_edit_post_link( $post->ID, 'raw' ) : '',
+			'details_external'  => ! $is_private && 'venue' === $link_to,
+			'has_page'          => $has_page,
+			'is_private'        => $is_private,
+			'categories'        => $categories,
+			'edit_url'          => current_user_can( 'edit_post', $post->ID ) ? get_edit_post_link( $post->ID, 'raw' ) : '',
 			// Print on the element that represents this event so it can roll off on cached pages.
-			'attributes'       => $expires ? sprintf( ' data-ot-expires="%d"', $expires ) : '',
+			'attributes'        => $expires ? sprintf( ' data-ot-expires="%d"', $expires ) : '',
 		);
 
 		return apply_filters( 'ot_events_prepare_event', $event, $post );
+	}
+
+	/**
+	 * Formatted pieces for an event's dates, single- or multi-day.
+	 *
+	 *   Same day:        day "12",    month "Jan",     label "Jan 12, 2027"
+	 *   Same month:      day "12–15", month "Jan",     label "Jan 12–15, 2027"
+	 *   Across months:   day "30–2",  month "Jan–Feb", label "Jan 30 – Feb 2, 2027"
+	 *   Across years:    day "30–2",  month "Dec–Jan", label "Dec 30, 2026 – Jan 2, 2027"
+	 *
+	 * "long" spells it out: "Monday, January 12 – Thursday, January 15, 2027".
+	 *
+	 * @param int $start Start date (midnight UTC).
+	 * @param int $end   End date (midnight UTC).
+	 * @return array{day: string, month: string, label: string, long: string}
+	 */
+	public static function date_range( $start, $end ) {
+		if ( ! $end ) {
+			return array(
+				'day'   => '',
+				'month' => '',
+				'label' => '',
+				'long'  => '',
+			);
+		}
+		$utc   = new DateTimeZone( 'UTC' );
+		$f     = static function ( $format, $timestamp ) use ( $utc ) {
+			return wp_date( $format, $timestamp, $utc );
+		};
+		$start = $start && $start < $end ? $start : $end;
+		$dash  = "\u{2013}";
+
+		if ( $start === $end ) {
+			return array(
+				'day'   => $f( 'j', $end ),
+				'month' => $f( 'M', $end ),
+				'label' => $f( 'M j, Y', $end ),
+				'long'  => $f( 'l, F j, Y', $end ),
+			);
+		}
+
+		$same_year  = gmdate( 'Y', $start ) === gmdate( 'Y', $end );
+		$same_month = $same_year && gmdate( 'm', $start ) === gmdate( 'm', $end );
+
+		if ( $same_month ) {
+			$label = $f( 'M j', $start ) . $dash . $f( 'j, Y', $end );
+		} elseif ( $same_year ) {
+			$label = $f( 'M j', $start ) . " $dash " . $f( 'M j, Y', $end );
+		} else {
+			$label = $f( 'M j, Y', $start ) . " $dash " . $f( 'M j, Y', $end );
+		}
+
+		return array(
+			'day'   => $f( 'j', $start ) . $dash . $f( 'j', $end ),
+			'month' => $same_month ? $f( 'M', $end ) : $f( 'M', $start ) . $dash . $f( 'M', $end ),
+			'label' => $label,
+			'long'  => $f( $same_year ? 'l, F j' : 'l, F j, Y', $start ) . " $dash " . $f( 'l, F j, Y', $end ),
+		);
 	}
 
 	/**
@@ -453,6 +563,8 @@ class Outthink_Events {
 		wp_nonce_field( 'ot_events_save', self::NONCE );
 
 		$date     = (int) get_post_meta( $post->ID, 'ot_e_date', true );
+		$start    = (int) get_post_meta( $post->ID, 'ot_e_start_date', true );
+		$multiday = $start && $date && $start < $date;
 		$venue    = get_post_meta( $post->ID, 'ot_e_venue', true );
 		$location = get_post_meta( $post->ID, 'ot_e_location', true );
 		$link     = get_post_meta( $post->ID, 'ot_e_link', true );
@@ -469,9 +581,20 @@ class Outthink_Events {
 				<input type="text" name="ot_e_location" id="ot_e_location" placeholder="<?php esc_attr_e( 'e.g. St Louis, MO', 'outthink-events' ); ?>" value="<?php echo esc_attr( $location ); ?>">
 			</div>
 
-			<div class="ot-events-field">
-				<label for="ot_e_date"><?php esc_html_e( 'Event Date', 'outthink-events' ); ?></label>
-				<input type="text" name="ot_e_date" id="ot_e_date" autocomplete="off"
+			<div class="ot-events-field ot-events-field--dates">
+				<label class="ot-events-multiday">
+					<input type="checkbox" name="ot_e_multiday" id="ot_e_multiday" value="1" <?php checked( $multiday ); ?>>
+					<?php esc_html_e( 'Multi-day event', 'outthink-events' ); ?>
+				</label>
+				<div class="ot-events-start"<?php echo $multiday ? '' : ' hidden'; ?>>
+					<label for="ot_e_start_date"><?php esc_html_e( 'Start Date', 'outthink-events' ); ?></label>
+					<input type="text" name="ot_e_start_date" id="ot_e_start_date" autocomplete="off" data-ot-date-preview="ot_e_start_date_preview"
+						placeholder="<?php esc_attr_e( 'e.g. March 1, 2027', 'outthink-events' ); ?>"
+						value="<?php echo $multiday ? esc_attr( gmdate( 'F j, Y', $start ) ) : ''; ?>">
+					<span id="ot_e_start_date_preview" class="description" aria-live="polite"><?php echo $multiday ? esc_html( self::describe_date( $start ) ) : ''; ?></span>
+				</div>
+				<label for="ot_e_date" id="ot_e_date_label" data-single="<?php esc_attr_e( 'Event Date', 'outthink-events' ); ?>" data-multi="<?php esc_attr_e( 'End Date', 'outthink-events' ); ?>"><?php echo $multiday ? esc_html__( 'End Date', 'outthink-events' ) : esc_html__( 'Event Date', 'outthink-events' ); ?></label>
+				<input type="text" name="ot_e_date" id="ot_e_date" autocomplete="off" data-ot-date-preview="ot_e_date_preview"
 					placeholder="<?php esc_attr_e( 'e.g. March 1, 2027 · 3/1/27 · next Friday', 'outthink-events' ); ?>"
 					value="<?php echo $date ? esc_attr( gmdate( 'F j, Y', $date ) ) : ''; ?>">
 				<span id="ot_e_date_preview" class="description" aria-live="polite"><?php echo $date ? esc_html( self::describe_date( $date ) ) : ''; ?></span>
@@ -526,11 +649,18 @@ class Outthink_Events {
 		if ( isset( $_POST['ot_e_venue'] ) && ! isset( $raw['ot_e_link_to'] ) ) {
 			$raw['ot_e_link_to'] = '';
 		}
+
+		// With "Multi-day event" unticked, the event is single-day: the start date follows the date.
+		if ( isset( $raw['ot_e_date'] ) && empty( $_POST['ot_e_multiday'] ) ) {
+			$raw['ot_e_start_date'] = '';
+		}
 		$fields = self::sanitize_fields( $raw );
 
 		// An unreadable date keeps the previously saved one rather than wiping it.
-		if ( isset( $raw['ot_e_date'] ) && '' !== trim( (string) $raw['ot_e_date'] ) && ! $fields['ot_e_date'] ) {
-			unset( $fields['ot_e_date'] );
+		foreach ( array( 'ot_e_date', 'ot_e_start_date' ) as $key ) {
+			if ( isset( $raw[ $key ] ) && '' !== trim( (string) $raw[ $key ] ) && ! $fields[ $key ] ) {
+				unset( $fields[ $key ] );
+			}
 		}
 
 		self::save_fields( $post_id, $fields );
@@ -564,6 +694,7 @@ class Outthink_Events {
 					$fields[ $key ] = self::sanitize_link_to( sanitize_key( $value ) );
 					break;
 				case 'ot_e_date':
+				case 'ot_e_start_date':
 					$fields[ $key ] = self::parse_date( sanitize_text_field( $value ) );
 					break;
 			}
@@ -578,6 +709,22 @@ class Outthink_Events {
 	 * @param array $fields  Output of sanitize_fields().
 	 */
 	public static function save_fields( $post_id, array $fields ) {
+		// Dates: an empty start date means single-day (same as the end date), and a
+		// start after the end is swapped. The end date is written first; the start
+		// date is then set explicitly (see sync_start_date()).
+		if ( array_key_exists( 'ot_e_start_date', $fields ) ) {
+			$end   = array_key_exists( 'ot_e_date', $fields ) ? (int) $fields['ot_e_date'] : (int) get_post_meta( $post_id, 'ot_e_date', true );
+			$start = (int) $fields['ot_e_start_date'];
+			if ( ! $start || ! $end ) {
+				$start = $end;
+			} elseif ( $start > $end ) {
+				list( $start, $end ) = array( $end, $start );
+			}
+			unset( $fields['ot_e_start_date'] );
+			$fields['ot_e_date']       = $end;
+			$fields['ot_e_start_date'] = $start;
+		}
+
 		foreach ( $fields as $key => $value ) {
 			if ( '' === $value || 0 === $value ) {
 				delete_post_meta( $post_id, $key );
@@ -585,6 +732,92 @@ class Outthink_Events {
 				update_post_meta( $post_id, $key, $value );
 			}
 		}
+	}
+
+	/**
+	 * Remember an event's end date just before it changes.
+	 *
+	 * @param mixed  $check     Short-circuit value (passed through).
+	 * @param int    $object_id Post ID.
+	 * @param string $meta_key  Meta key.
+	 * @return mixed
+	 */
+	public static function remember_end_date( $check, $object_id, $meta_key ) {
+		if ( 'ot_e_date' === $meta_key ) {
+			self::$previous_end[ (int) $object_id ] = (int) get_post_meta( $object_id, 'ot_e_date', true );
+		}
+		return $check;
+	}
+
+	/**
+	 * After the end date changes: a single-day event's start date follows it, and
+	 * a start date that would fall after the end collapses to a single day.
+	 * Multi-day events keep their start date.
+	 *
+	 * @param int    $meta_id    Meta ID.
+	 * @param int    $object_id  Post ID.
+	 * @param string $meta_key   Meta key.
+	 * @param mixed  $meta_value New end date.
+	 */
+	public static function sync_start_date( $meta_id, $object_id, $meta_key, $meta_value ) {
+		if ( 'ot_e_date' !== $meta_key || self::POST_TYPE !== get_post_type( $object_id ) ) {
+			return;
+		}
+		$end      = (int) $meta_value;
+		$start    = (int) get_post_meta( $object_id, 'ot_e_start_date', true );
+		$previous = self::$previous_end[ (int) $object_id ] ?? 0;
+		unset( self::$previous_end[ (int) $object_id ] );
+
+		if ( ! $start || $start === $previous || $start > $end ) {
+			update_post_meta( $object_id, 'ot_e_start_date', $end );
+		}
+	}
+
+	/**
+	 * No end date, no start date.
+	 *
+	 * @param string[] $meta_ids  Meta IDs.
+	 * @param int      $object_id Post ID.
+	 * @param string   $meta_key  Meta key.
+	 */
+	public static function delete_start_date( $meta_ids, $object_id, $meta_key ) {
+		if ( 'ot_e_date' === $meta_key && self::POST_TYPE === get_post_type( $object_id ) ) {
+			delete_post_meta( $object_id, 'ot_e_start_date' );
+		}
+	}
+
+	/**
+	 * One-time data updates. Version 2: give every dated event a start date
+	 * (equal to its date), so lists can sort by when events begin.
+	 */
+	public static function maybe_migrate() {
+		if ( (int) get_option( 'ot_events_db_version', 1 ) >= self::DB_VERSION ) {
+			return;
+		}
+		$ids = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => 'any',
+				'posts_per_page'   => -1,
+				'fields'           => 'ids',
+				'suppress_filters' => true,
+				Outthink_Events_Privacy::INCLUDE_PRIVATE => true,
+				'meta_query'       => array(
+					array(
+						'key'     => 'ot_e_date',
+						'compare' => 'EXISTS',
+					),
+					array(
+						'key'     => 'ot_e_start_date',
+						'compare' => 'NOT EXISTS',
+					),
+				),
+			)
+		);
+		foreach ( $ids as $id ) {
+			update_post_meta( $id, 'ot_e_start_date', (int) get_post_meta( $id, 'ot_e_date', true ) );
+		}
+		update_option( 'ot_events_db_version', self::DB_VERSION );
 	}
 
 	/* ---------------------------------------------------------------------
