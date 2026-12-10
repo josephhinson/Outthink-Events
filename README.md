@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.8.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.8.1) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -13,6 +13,7 @@ Use this guide when designing the front end. It describes the data each template
 | `includes/class-outthink-events-display.php` | Rendering, shortcodes, block registration, single-page details, REST endpoint |
 | `includes/class-outthink-events-privacy.php` | Events without a page: private and "No link" (see §2a) |
 | `includes/class-ot-events-widget.php` | Classic widget |
+| `includes/class-outthink-events-admin-list.php` | Admin Events list: columns, sorting, Upcoming/Past views, Quick Edit |
 | `templates/list.php` | **Event list markup** (shortcode + block) |
 | `templates/widget.php` | Widget body markup |
 | `templates/single.php` | Details box on single event pages |
@@ -47,6 +48,14 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 | Categories | Taxonomy `event-category` | Hierarchical; used for filtering lists. The `private` category makes an event private (§2a) |
 
 **Which events appear in lists:** published, with a date of today or later (site timezone), soonest first (ties by title). Undated events never appear in lists.
+
+### Events list in the admin
+
+**Events → All Events** shows every field as a column: Event Date (with "Past" or the weekday), Event, Time, Venue, Location, Details Link (event page, venue link with its host, "No link" or "Private: no link"), Event Categories and Published.
+
+- Sorted by event date by default (newest first). Click Event Date, Venue or Location to sort by them.
+- **Upcoming** (soonest first) and **Past** views sit next to All / Published / Drafts, and a category dropdown filters the list.
+- **Quick Edit** includes date, time, venue, location, link and "Link to". Dates can be typed in any format the editor box accepts; an unreadable date keeps the saved one.
 
 ---
 

@@ -1,0 +1,35 @@
+/* Out:Think Events: Events list in the admin. */
+.post-type-event .wp-list-table .column-ot_event_date { width: 9em; }
+.post-type-event .wp-list-table .column-ot_time { width: 8em; }
+.post-type-event .wp-list-table .column-ot_venue,
+.post-type-event .wp-list-table .column-ot_location { width: 13%; }
+.post-type-event .wp-list-table .column-ot_link_to { width: 10em; }
+.post-type-event .wp-list-table .column-taxonomy-event-category { width: 10em; }
+
+.post-type-event .ot-events-past,
+.post-type-event .ot-events-missing { color: #8c8f94; }
+.post-type-event .ot-events-missing { font-style: italic; }
+
+.post-type-event .ot-events-badge {
+	display: inline-block;
+	padding: 0 6px;
+	border-radius: 3px;
+	background: #f0f0f1;
+	color: #50575e;
+	font-size: 12px;
+	line-height: 1.8;
+}
+
+.post-type-event .ot-events-url {
+	display: inline-block;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: bottom;
+}
+
+/* Quick Edit: event fields column. */
+.ot-events-quick-edit .inline-edit-col label { display: block; }
+.ot-events-quick-edit .inline-edit-col select { max-width: 100%; }
+.ot-events-quick-edit .description { margin: 6px 0 0; }

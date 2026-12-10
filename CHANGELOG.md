@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1
+- Admin Events list shows date, time, venue, location and details link as columns; sorts by event date (or venue/location); adds Upcoming and Past views and a category filter.
+- Quick Edit includes all event fields.
+- Saving only changes the event fields that were submitted.
+
 ## 1.8.0
 - `[past_events]` shortcode: past events, newest first, with an optional `timeframe` ("1 year", "6 months"…); events roll off as they age out, even on cached pages.
 - `heading` option for `[events]` and `[past_events]`: an `<h2>` above the list; heading and list disappear entirely when there are no events.

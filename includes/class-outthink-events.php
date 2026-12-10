@@ -486,14 +486,21 @@ class Outthink_Events {
 			return;
 		}
 
+		// Only fields that were submitted (the editor box and Quick Edit send all of them).
 		$raw = array();
 		foreach ( self::META_FIELDS as $key ) {
-			$raw[ $key ] = wp_unslash( $_POST[ $key ] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_fields().
+			if ( isset( $_POST[ $key ] ) ) {
+				$raw[ $key ] = wp_unslash( $_POST[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_fields().
+			}
+		}
+		// A "Link to" radio with nothing checked is not submitted: treat it as unset, as before.
+		if ( isset( $_POST['ot_e_venue'] ) && ! isset( $raw['ot_e_link_to'] ) ) {
+			$raw['ot_e_link_to'] = '';
 		}
 		$fields = self::sanitize_fields( $raw );
 
 		// An unreadable date keeps the previously saved one rather than wiping it.
-		if ( '' !== trim( (string) $raw['ot_e_date'] ) && ! $fields['ot_e_date'] ) {
+		if ( isset( $raw['ot_e_date'] ) && '' !== trim( (string) $raw['ot_e_date'] ) && ! $fields['ot_e_date'] ) {
 			unset( $fields['ot_e_date'] );
 		}
 
