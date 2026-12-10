@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.5.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.6.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -20,6 +20,9 @@ Use this guide when designing the front end. It describes the data each template
 | `assets/js/ot-events-front.js` | Roll-off + refresh on the front end |
 | `assets/js/ot-events-admin.js` | Live date preview in the editor (admin only) |
 | `blocks/events/` | "Upcoming Events" block (`block.json`, editor script; no build step) |
+| `includes/updater.php` | Update checks against GitHub (see §9) |
+| `lib/plugin-update-checker/` | Bundled Plugin Update Checker library (MIT); don't edit |
+| `CHANGELOG.md` | Version history, shown in WordPress's "View details" popup |
 
 **Redesigning = editing the three templates and the CSS.** All the data is prepared in PHP before the templates run, so a template is plain HTML with variables. A theme can also override any template by copying it to `yourtheme/outthink-events/{list|widget|single}.php`, and can add extra list designs as **layouts** (§2b).
 
@@ -304,6 +307,7 @@ The theme's own fonts, colors and link styles apply on top. To fully replace the
 | `ot_events_layouts` | filter | Add, relabel or remove layouts (`$layouts, $view`); each is `slug => ['label' => …, 'file' => …]` |
 | `ot_events_auto_single_details` | filter | Return `false` to stop the automatic details box (`$show, $post`) |
 | `ot_events_private_categories` | filter | Category slugs that make an event private (default `['private']`) |
+| `ot_events_update_repository` | filter | GitHub URL the plugin checks for updates (§9) |
 
 `Outthink_Events::get_upcoming_events( ['limit' => 5, 'category' => ['speaking']] )` and `Outthink_Events::prepare_event( $post )` can be used directly in custom code.
 
@@ -316,3 +320,29 @@ The theme's own fonts, colors and link styles apply on top. To fully replace the
 - Linking the event title to `details_url`
 - Styling for the widget
 - Single event page beyond the details box (hero, map, etc.)
+
+---
+
+## 9. Updates across sites
+
+The plugin updates itself from the GitHub repository [josephhinson/Outthink-Events](https://github.com/josephhinson/Outthink-Events). Every site with the plugin installed shows new versions on **Dashboard → Updates** and **Plugins**, like a wordpress.org plugin, and per-site auto-updates work too. Sites check about every 12 hours; **Check again** on the Updates screen checks immediately.
+
+### Releasing a new version
+
+1. Make the change and bump the version in **both** places in `ot_events.php`: the `Version:` header and `OT_EVENTS_VERSION`. Also bump `blocks/events/block.json` and `blocks/events/index.asset.php` so browsers load fresh assets.
+2. Add an entry to `CHANGELOG.md`.
+3. Commit and push to `master`.
+4. On GitHub, go to **Releases → Draft a new release**, create a tag matching the version (e.g. `v1.7.0`) on `master`, and publish. Release notes are optional; if written, they show in the "View details" popup. (Pushing just the tag also works, without the release notes.)
+
+The tag's version must match the `Version:` header in that commit, or sites will keep offering the update. Don't mark the release as a pre-release; those are ignored.
+
+### Site-specific options (`wp-config.php`)
+
+| Constant | Effect |
+|---|---|
+| `OT_EVENTS_GITHUB_TOKEN` | A read-only GitHub token. Only needed if the repository is made private; also raises GitHub's rate limit. |
+| `OT_EVENTS_DISABLE_UPDATES` | `true` turns update checks off, e.g. on a site deployed from git. |
+
+The repository URL can be changed with the `ot_events_update_repository` filter (for a fork).
+
+Keep site-specific designs in the theme (`yourtheme/outthink-events/`), never in the plugin folder: an update replaces the whole plugin folder.
