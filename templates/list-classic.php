@@ -1,8 +1,11 @@
 <?php
 /**
- * Upcoming events list: [events] shortcode and the Upcoming Events block.
+ * Layout Name: Classic
  *
- * Override by copying to yourtheme/outthink-events/list.php.
+ * The original table, grouped by month: [events layout="classic"].
+ * (Before 1.10.0 this was the default list.)
+ *
+ * Override by copying to yourtheme/outthink-events/list-classic.php.
  *
  * Variables:
  *   $events  array[] Prepared events, soonest first (keys: see Outthink_Events::prepare_event()).

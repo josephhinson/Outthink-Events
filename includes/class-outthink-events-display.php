@@ -3,7 +3,7 @@
  * Front-end display: templates, shortcodes, the block, single event details and
  * the REST endpoint that keeps cached pages current.
  *
- * Every list is rendered by one template (templates/list.php or templates/widget.php,
+ * Every list is rendered by one template (templates/list-{layout}.php or templates/widget.php,
  * overridable in a theme at outthink-events/{view}.php) inside a wrapper like:
  *
  *   <div class="ot-events ot-events--list" data-ot-events data-view="list" data-limit="5" data-category="a,b">
@@ -82,12 +82,17 @@ class Outthink_Events_Display {
 		);
 		$category = is_array( $args['category'] ) ? $args['category'] : explode( ',', (string) $args['category'] );
 		$category = array_values( array_filter( array_map( 'sanitize_title', array_map( 'trim', $category ) ) ) );
+		$view     = in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'list';
+		$layout   = sanitize_key( (string) $args['layout'] );
+		if ( ! $layout || 'default' === $layout ) {
+			$layout = self::default_layout( $view );
+		}
 
 		return array(
 			'limit'     => max( 0, (int) $args['limit'] ),
 			'category'  => $category,
-			'view'      => in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'list',
-			'layout'    => sanitize_key( (string) $args['layout'] ) ? sanitize_key( (string) $args['layout'] ) : 'default',
+			'view'      => $view,
+			'layout'    => $layout,
 			'when'      => 'past' === $args['when'] ? 'past' : 'upcoming',
 			'timeframe' => 'past' === $args['when'] ? Outthink_Events::sanitize_timeframe( $args['timeframe'] ) : '',
 		);
@@ -196,6 +201,36 @@ class Outthink_Events_Display {
 	}
 
 	/**
+	 * The layout "default" stands for.
+	 *
+	 * Lists use the Table layout (list-table.php), unless the theme has its own
+	 * outthink-events/list.php, which then stays the default. Change it with the
+	 * OT_EVENTS_DEFAULT_LAYOUT constant or the `ot_events_default_layout` filter,
+	 * e.g. define( 'OT_EVENTS_DEFAULT_LAYOUT', 'cards' ); or 'classic' for the
+	 * table used before 1.10.0.
+	 *
+	 * @param string $view list or widget.
+	 * @return string Layout slug, or 'default' for {view}.php.
+	 */
+	public static function default_layout( $view = 'list' ) {
+		if ( 'list' !== $view || locate_template( 'outthink-events/list.php' ) ) {
+			return 'default';
+		}
+		$slug = self::configured_default_layout();
+		return ( 'default' !== $slug && isset( self::get_layouts( 'list' )[ $slug ] ) ) ? $slug : 'table';
+	}
+
+	/**
+	 * The default list layout slug from the constant and filter (not yet checked).
+	 *
+	 * @return string
+	 */
+	private static function configured_default_layout() {
+		$slug = defined( 'OT_EVENTS_DEFAULT_LAYOUT' ) ? (string) OT_EVENTS_DEFAULT_LAYOUT : 'table';
+		return sanitize_key( (string) apply_filters( 'ot_events_default_layout', $slug ) );
+	}
+
+	/**
 	 * Find a template, preferring the theme's outthink-events/{name}.php.
 	 *
 	 * With a layout, looks for {name}-{layout}.php first (a registered file, then the
@@ -215,6 +250,12 @@ class Outthink_Events_Display {
 		}
 		if ( ! $file ) {
 			$file = locate_template( 'outthink-events/' . $name . '.php' );
+		}
+		if ( ! $file && 'list' === $name ) {
+			// No theme list.php: unknown layouts get the default layout.
+			$layouts = self::get_layouts( 'list' );
+			$default = self::default_layout( 'list' );
+			$file    = ! empty( $layouts[ $default ]['file'] ) ? $layouts[ $default ]['file'] : OT_EVENTS_DIR . 'templates/list-table.php';
 		}
 		if ( ! $file ) {
 			$file = OT_EVENTS_DIR . 'templates/' . $name . '.php';
@@ -241,9 +282,18 @@ class Outthink_Events_Display {
 			$scanned[ $view ] = self::scan_layouts( $view );
 		}
 
+		$label = __( 'Default', 'outthink-events' );
+		if ( 'list' === $view && ! locate_template( 'outthink-events/list.php' ) ) {
+			$slug = self::configured_default_layout();
+			$slug = isset( $scanned[ $view ][ $slug ] ) ? $slug : 'table';
+			if ( isset( $scanned[ $view ][ $slug ] ) ) {
+				/* translators: %s: layout name, e.g. Table */
+				$label = sprintf( __( 'Default (%s)', 'outthink-events' ), $scanned[ $view ][ $slug ]['label'] );
+			}
+		}
 		$layouts = array(
 			'default' => array(
-				'label' => __( 'Default', 'outthink-events' ),
+				'label' => $label,
 				'file'  => '',
 			),
 		) + $scanned[ $view ];

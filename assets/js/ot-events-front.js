@@ -6,7 +6,7 @@
  * 2. Refresh: fetches the current list from the REST endpoint and swaps it in,
  *    which also picks up events added or edited since the page was cached.
  *
- * Markup contract (see templates/list.php):
+ * Markup contract (see templates/list-table.php):
  *   [data-ot-events]            list wrapper; data-view, data-layout, data-limit, data-category,
  *                               optional data-when="past", data-timeframe, data-nonce
  *   [data-ot-events-section]    outer wrapper (past events: heading + list), hidden when the list is empty

@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.9.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.10.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -14,7 +14,9 @@ Use this guide when designing the front end. It describes the data each template
 | `includes/class-outthink-events-privacy.php` | Events without a page: private and "No link" (see §2a) |
 | `includes/class-ot-events-widget.php` | Classic widget |
 | `includes/class-outthink-events-admin-list.php` | Admin Events list: columns, sorting, Upcoming/Past views, Quick Edit |
-| `templates/list.php` | **Event list markup** (shortcode + block) |
+| `templates/list-table.php` | **Table layout** (the default list): one row per event |
+| `templates/list-cards.php` | **Cards layout** |
+| `templates/list-classic.php` | **Classic layout**: the month-grouped table used before 1.10.0 |
 | `templates/widget.php` | Widget body markup |
 | `templates/single.php` | Details box on single event pages |
 | `assets/css/ot-events.css` | Default styles |
@@ -128,8 +130,24 @@ add_filter( 'ot_events_private_categories', fn() => array( 'private', 'closed-do
 
 A site can have several list designs and choose one per placement:
 
+Built in:
+
+| Layout | Shortcode | Look |
+|---|---|---|
+| **Table** (default) | `[events]` or `[events layout="table"]` | One row per event: big day number and month, then city, then venue · title · time, and an "Event details" link. Stacks on phones |
+| **Cards** | `[events layout="cards"]` | A card per event: big date, title, venue, city, time and an "Event Details →" link. One column on phones |
+| **Classic** | `[events layout="classic"]` | The month-grouped 4-column table that was the default before 1.10.0 |
+
+Table and Cards both show multi-day ranges ("12–15 JAN", "30–02 JAN–FEB") and private events (date, "Private Event" and the city only, with no link). They are neutral: they inherit the theme's fonts and text color and can be restyled with CSS variables (§6).
+
+**The default layout** is Table, with two exceptions:
+- If the theme has its own `outthink-events/list.php`, that stays the default, so a site with a custom list doesn't change.
+- A site can pick another default in `wp-config.php`: `define( 'OT_EVENTS_DEFAULT_LAYOUT', 'cards' );` (or `'classic'`), or with the `ot_events_default_layout` filter.
+
+**Theme versions win:** a theme's `outthink-events/list-table.php` or `list-cards.php` replaces the plugin's. Chip Bergh's branded copies work this way. Copy the plugin's file into the theme as a starting point.
+
 ```
-[events]                              → outthink-events/list.php (the default)
+[events]                              → the default layout (Table)
 [events layout="tour"]                → outthink-events/list-tour.php
 [events layout="tour" limit="3"]      → combines with limit and category
 ```
@@ -160,8 +178,8 @@ add_filter( 'ot_events_layouts', function ( $layouts, $view ) {
 ```
 
 **Behavior:**
-- `layout="default"` or no layout uses `list.php` (the theme's override if present, otherwise the plugin's).
-- An unknown slug falls back to the default. Logged-in editors get an HTML comment in the page source saying which file was looked for.
+- `layout="default"` or no layout uses the default layout above.
+- An unknown slug falls back to the default layout. Logged-in editors get an HTML comment in the page source saying which file was looked for.
 - The cached-page refresh requests the same layout, so a list never switches design after loading.
 - The wrapper carries `data-layout="{slug}"` and the class `ot-events--layout-{slug}` for layout-specific CSS.
 - Layouts also work for the widget view (`widget-{slug}.php`) through the same lookup, though the widget settings don't offer a picker yet.
@@ -170,7 +188,7 @@ add_filter( 'ot_events_layouts', function ( $layouts, $view ) {
 
 ## 3. Template data
 
-`templates/list.php` and `templates/widget.php` receive:
+List templates (`list.php` / `list-{slug}.php`) and `templates/widget.php` receive:
 
 - `$events` — array of prepared events (below), already filtered and sorted
 - `$args` — `['limit' => int, 'category' => string[], 'view' => 'list'|'widget']`
@@ -251,7 +269,7 @@ The script fires a bubbling `ot-events:updated` event on the wrapper after each 
 
 ## 5. Current markup
 
-### List (`templates/list.php`)
+### Classic list (`templates/list-classic.php`)
 
 ```html
 <p class="ot-events__empty" data-ot-empty hidden>No upcoming events.</p>
@@ -329,10 +347,28 @@ Rows without data are omitted, and the box isn't printed at all if the event has
 
 Style handle `ot-events`. It's loaded wherever a list or the details box appears (not for the widget).
 
-- **List table:** full width, horizontal rules only (`1px solid #434343`), theme vertical borders removed. 13px body, 14px headers, 24px day number and month headings, zebra rows `tr.even td { background: #f5f5f5 }`. Column widths: date 10%, location 15%, event 20%, details 40%. In the location column, venue and city sit on separate lines with the venue in semibold.
+- **Table and Cards:** see the variables below. Rows have 1px dividers, a 150px date column and a 42px gap; they stack below 700px. Cards are 290–324px wide with a light background and wrap to one column below 600px. Multi-day dates use a smaller day number.
+- **Classic table:** full width, horizontal rules only (`1px solid #434343`), theme vertical borders removed. 13px body, 14px headers, 24px day number and month headings, zebra rows `tr.even td { background: #f5f5f5 }`. Column widths: date 10%, location 15%, event 20%, details 40%. In the location column, venue and city sit on separate lines with the venue in semibold.
 - **Empty state:** italic paragraph.
 - **Details box:** light grey panel with a dark left border, label/value grid.
 - `.ot-events [hidden] { display: none !important }` so themes can't un-hide rolled-off parts.
+
+**Restyling Table and Cards.** Set any of these on `.ot-events` (or a more specific wrapper) in the theme:
+
+| Variable | Default | Used for |
+|---|---|---|
+| `--ot-events-accent` | text color | Month labels, arrows, link underline and hover |
+| `--ot-events-muted` | text color at 65% | City, time, title under the venue, "Private Event" |
+| `--ot-events-line` | text color at 18% | Row dividers |
+| `--ot-events-card-bg` | text color at 4% | Card background |
+| `--ot-events-date-font` | inherited | The big day numbers |
+
+```css
+.ot-events {
+	--ot-events-accent: #b33340;
+	--ot-events-date-font: "Playfair Display", Georgia, serif;
+}
+```
 
 The theme's own fonts, colors and link styles apply on top. To fully replace the defaults, rewrite this file, or dequeue it with `wp_dequeue_style( 'ot-events' )` and style from the theme.
 
@@ -345,6 +381,7 @@ The theme's own fonts, colors and link styles apply on top. To fully replace the
 | `ot_events_query_args` | filter | Change the `get_posts()` query (`$query, $args`) |
 | `ot_events_prepare_event` | filter | Add/alter template data (`$event, $post`) |
 | `ot_events_template` | filter | Point a template at another file (`$file, $name, $layout`) |
+| `ot_events_default_layout` | filter | Slug of the default list layout (default `table`, or `OT_EVENTS_DEFAULT_LAYOUT`) |
 | `ot_events_layouts` | filter | Add, relabel or remove layouts (`$layouts, $view`); each is `slug => ['label' => …, 'file' => …]` |
 | `ot_events_auto_single_details` | filter | Return `false` to stop the automatic details box (`$show, $post`) |
 | `ot_events_private_categories` | filter | Category slugs that make an event private (default `['private']`) |
@@ -383,6 +420,7 @@ The tag's version must match the `Version:` header in that commit, or sites will
 |---|---|
 | `OT_EVENTS_GITHUB_TOKEN` | A read-only GitHub token. Only needed if the repository is made private; also raises GitHub's rate limit. |
 | `OT_EVENTS_DISABLE_UPDATES` | `true` turns update checks off, e.g. on a site deployed from git. |
+| `OT_EVENTS_DEFAULT_LAYOUT` | Layout used by a plain `[events]`, e.g. `'cards'` or `'classic'` (default `'table'`). |
 
 The repository URL can be changed with the `ot_events_update_repository` filter (for a fork).
 

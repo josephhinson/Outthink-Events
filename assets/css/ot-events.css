@@ -1,4 +1,4 @@
-/* Out:Think Events — [events] shortcode table. */
+/* Out:Think Events. Classic table: [events layout="classic"] (templates/list-classic.php). */
 .ot_event_list {
 	width: 100%;
 	border-collapse: collapse;
@@ -126,4 +126,206 @@ table.ot_event_list td {
 /* Past events: the whole section (heading included) disappears when empty. */
 .ot-events-section[hidden] {
 	display: none !important;
+}
+
+/* ==========================================================
+   Cards and Table layouts (templates/list-cards.php, list-table.php).
+   Neutral: they inherit the theme's font and text color. Restyle with:
+     --ot-events-accent    month labels, arrows, link underline (default: text color)
+     --ot-events-muted     secondary text
+     --ot-events-line      row dividers
+     --ot-events-card-bg   card background
+     --ot-events-date-font the big day numbers (default: the theme's heading font)
+   e.g. .ot-events { --ot-events-accent: #b33340; --ot-events-date-font: "Playfair Display", serif; }
+   ========================================================== */
+.ot-events {
+	--ot-events-accent: currentColor;
+	--ot-events-muted: color-mix(in srgb, currentColor 65%, transparent);
+	--ot-events-line: color-mix(in srgb, currentColor 18%, transparent);
+	--ot-events-card-bg: color-mix(in srgb, currentColor 4%, transparent);
+	--ot-events-date-font: inherit;
+}
+
+.ot-cards p,
+.ot-cards h3,
+.ot-rows p,
+.ot-rows h3 { margin: 0; }
+
+/* Cards */
+.ot-cards {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 36px;
+	max-width: 1044px;
+	margin: 0 auto;
+}
+.ot-card {
+	position: relative;
+	flex: 1 1 290px;
+	max-width: 324px;
+	min-height: 340px;
+	box-sizing: border-box;
+	padding: 36px 34px 40px;
+	background: var(--ot-events-card-bg);
+	display: flex;
+	flex-direction: column;
+}
+.ot-card__date { margin-bottom: 18px !important; }
+.ot-card__date time,
+.ot-row__date time {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+.ot-card__day {
+	font-family: var(--ot-events-date-font);
+	font-weight: 800;
+	font-size: 80px;
+	line-height: 0.8;
+}
+.ot-card__month,
+.ot-row__month {
+	font-weight: 700;
+	font-size: 20px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ot-events-accent);
+}
+/* Multi-day: "12–15 JAN"; smaller numbers, the month wraps underneath if needed. */
+.ot-card__date--range time { flex-wrap: wrap; row-gap: 8px; }
+.ot-card__date--range .ot-card__day { font-size: 56px; }
+.ot-card__title {
+	margin-bottom: 20px !important;
+	font-weight: 600;
+	font-size: 30px;
+	line-height: 1.1;
+}
+.ot-card--private .ot-card__title { color: var(--ot-events-muted); }
+.ot-card__venue {
+	font-weight: 700;
+	font-size: 19px;
+	line-height: 1.3;
+}
+.ot-card__city,
+.ot-card__time {
+	margin-top: 2px !important;
+	font-size: 16px;
+	line-height: 1.4;
+	color: var(--ot-events-muted);
+}
+.ot-card__link {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: auto;
+	padding: 10px 0 0;
+	min-height: 44px;
+	box-sizing: border-box;
+	font-weight: 600;
+	font-size: 16px;
+	color: inherit !important;
+	text-decoration: none !important;
+}
+.ot-card__link:hover,
+.ot-card__link:focus-visible { color: var(--ot-events-accent) !important; }
+.ot-card__arrow {
+	color: var(--ot-events-accent);
+	transition: transform 0.15s ease;
+}
+.ot-card__link:hover .ot-card__arrow { transform: translateX(3px); }
+.ot-card__edit,
+.ot-row__edit {
+	position: absolute;
+	top: 10px;
+	right: 14px;
+	font-size: 12px;
+	color: var(--ot-events-muted) !important;
+}
+.ot-cards__empty,
+.ot-rows__empty {
+	margin: 0;
+	padding: 29px 0;
+	border-top: 1px solid var(--ot-events-line);
+	border-bottom: 1px solid var(--ot-events-line);
+	color: var(--ot-events-muted);
+}
+.ot-cards__empty { text-align: center; border: 0; background: var(--ot-events-card-bg); padding: 40px 24px; }
+
+@media (max-width: 600px) {
+	.ot-cards { gap: 20px; }
+	.ot-card {
+		flex-basis: 100%;
+		max-width: none;
+		min-height: 0;
+		padding: 28px 26px 30px;
+	}
+	.ot-card__date { margin-bottom: 14px !important; }
+	.ot-card__day { font-size: 64px; }
+	.ot-card__date--range .ot-card__day { font-size: 48px; }
+	.ot-card__month { font-size: 18px; }
+	.ot-card__title { font-size: 26px; margin-bottom: 16px !important; }
+}
+
+/* Table (rows) */
+.ot-rows { border-top: 1px solid var(--ot-events-line); }
+.ot-row {
+	position: relative;
+	display: grid;
+	grid-template-columns: 150px minmax(0, 1fr) auto;
+	gap: 42px;
+	align-items: center;
+	padding: 29px 0;
+	border-bottom: 1px solid var(--ot-events-line);
+}
+.ot-row__date time { gap: 9px; }
+.ot-row__day {
+	font-family: var(--ot-events-date-font);
+	font-weight: 500;
+	font-size: 58px;
+	line-height: 0.9;
+	letter-spacing: -0.04em;
+}
+.ot-row__month { font-size: 13px; letter-spacing: 0.12em; }
+.ot-row__date--range time { flex-wrap: wrap; row-gap: 6px; }
+.ot-row__date--range .ot-row__day { font-size: 38px; }
+.ot-row__title {
+	margin-bottom: 8px !important;
+	font-weight: 600;
+	font-size: 19px;
+	line-height: 1.2;
+}
+.ot-row__meta {
+	font-size: 14px;
+	line-height: 1.45;
+}
+.ot-row__meta strong { font-weight: 600; }
+.ot-row__sub { color: var(--ot-events-muted); }
+.ot-row__link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	box-sizing: border-box;
+	padding-top: 14px;
+	font-size: 13px;
+	white-space: nowrap;
+	color: inherit !important;
+	text-decoration: none !important;
+	border-bottom: 1px solid var(--ot-events-accent);
+}
+.ot-row__link:hover,
+.ot-row__link:focus-visible { color: var(--ot-events-accent) !important; }
+.ot-row__edit { top: 8px; right: 0; }
+
+@media (max-width: 700px) {
+	.ot-row {
+		grid-template-columns: 1fr;
+		gap: 13px;
+		padding: 25px 0;
+	}
+	.ot-row__day { font-size: 40px; }
+	.ot-row__date--range .ot-row__day { font-size: 34px; }
+	.ot-row__link { justify-self: start; padding-top: 10px; }
 }

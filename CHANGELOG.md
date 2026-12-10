@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0
+- New built-in **Table** and **Cards** layouts, based on the Chip Bergh designs but neutral: they inherit the theme's fonts and colors, with `--ot-events-*` CSS variables for accents. Both show multi-day ranges and private events.
+- **Table is now the default** for `[events]` and the block. The old table is `layout="classic"`. Themes with their own `outthink-events/list.php` keep it as the default.
+- Choose another default with `OT_EVENTS_DEFAULT_LAYOUT` or the `ot_events_default_layout` filter.
+
 ## 1.9.0
 - Multi-day events: a "Multi-day event" checkbox adds a Start Date; the date becomes the End Date and still controls roll-off.
 - Lists sort by start date; events in progress stay upcoming until their last day; year timeframes go by start date.
