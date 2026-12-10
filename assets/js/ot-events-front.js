@@ -7,8 +7,10 @@
  *    which also picks up events added or edited since the page was cached.
  *
  * Markup contract (see templates/list.php):
- *   [data-ot-events]            list wrapper; data-view, data-layout, data-limit, data-category, optional data-nonce
- *   [data-ot-expires]           one event
+ *   [data-ot-events]            list wrapper; data-view, data-layout, data-limit, data-category,
+ *                               optional data-when="past", data-timeframe, data-nonce
+ *   [data-ot-events-section]    outer wrapper (past events: heading + list), hidden when the list is empty
+ *   [data-ot-expires]           one event ("0" = never rolls off)
  *   [data-ot-group]             removed when it no longer contains events (e.g. a month)
  *   [data-ot-empty]             shown when no events remain
  *   [data-ot-hide-when-empty]   hidden when no events remain
@@ -39,6 +41,11 @@
 		root.querySelectorAll( '[data-ot-empty]' ).forEach( ( el ) => ( el.hidden = ! empty ) );
 		root.querySelectorAll( '[data-ot-hide-when-empty]' ).forEach( ( el ) => ( el.hidden = empty ) );
 
+		const section = root.closest( '[data-ot-events-section]' );
+		if ( section ) {
+			section.hidden = empty;
+		}
+
 		root.dispatchEvent( new CustomEvent( 'ot-events:updated', { bubbles: true } ) );
 	}
 
@@ -51,6 +58,8 @@
 			layout: root.dataset.layout || 'default',
 			limit: root.dataset.limit || '0',
 			category: root.dataset.category || '',
+			when: root.dataset.when || 'upcoming',
+			timeframe: root.dataset.timeframe || '',
 			// Changes every hour, so a host that caches the API can't serve a stale list for long.
 			_: String( Math.floor( Date.now() / 3600000 ) ),
 		} );

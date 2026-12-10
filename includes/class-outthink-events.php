@@ -161,13 +161,63 @@ class Outthink_Events {
 		if ( ! is_array( $args ) ) {
 			$args = array( 'limit' => (int) $args );
 		}
+		return self::query_events( $args, false );
+	}
+
+	/**
+	 * Past events (dated before today), newest first.
+	 *
+	 * @param array $args {
+	 *     @type int      $limit     Maximum number of events; 0 or -1 for all.
+	 *     @type string[] $category  Event category slugs; events in any of them are included.
+	 *     @type string   $timeframe Only events within this long ago, e.g. "1 year" (see sanitize_timeframe()). Empty for all.
+	 * }
+	 * @return WP_Post[]
+	 */
+	public static function get_past_events( $args = array() ) {
+		return self::query_events( (array) $args, true );
+	}
+
+	/**
+	 * @param array $args Query arguments.
+	 * @param bool  $past Past events (newest first) instead of upcoming ones.
+	 * @return WP_Post[]
+	 */
+	private static function query_events( array $args, $past ) {
 		$args = wp_parse_args(
 			$args,
 			array(
-				'limit'    => 0,
-				'category' => array(),
+				'limit'     => 0,
+				'category'  => array(),
+				'timeframe' => '',
 			)
 		);
+		$args['when'] = $past ? 'past' : 'upcoming';
+		$today        = self::today();
+
+		if ( $past ) {
+			$since       = self::timeframe_start( $args['timeframe'] );
+			$date_clause = $since
+				? array(
+					'key'     => 'ot_e_date',
+					'value'   => array( $since, $today - 1 ),
+					'compare' => 'BETWEEN',
+					'type'    => 'NUMERIC',
+				)
+				: array(
+					'key'     => 'ot_e_date',
+					'value'   => $today,
+					'compare' => '<',
+					'type'    => 'NUMERIC',
+				);
+		} else {
+			$date_clause = array(
+				'key'     => 'ot_e_date',
+				'value'   => $today,
+				'compare' => '>=',
+				'type'    => 'NUMERIC',
+			);
+		}
 
 		$query = array(
 			'post_type'      => self::POST_TYPE,
@@ -177,15 +227,10 @@ class Outthink_Events {
 			// Private events stay in lists; templates show them without details.
 			Outthink_Events_Privacy::INCLUDE_PRIVATE => true,
 			'meta_query'     => array(
-				'event_date' => array(
-					'key'     => 'ot_e_date',
-					'value'   => self::today(),
-					'compare' => '>=',
-					'type'    => 'NUMERIC',
-				),
+				'event_date' => $date_clause,
 			),
 			'orderby'        => array(
-				'event_date' => 'ASC',
+				'event_date' => $past ? 'DESC' : 'ASC',
 				'title'      => 'ASC',
 			),
 		);
@@ -201,6 +246,50 @@ class Outthink_Events {
 		}
 
 		return get_posts( apply_filters( 'ot_events_query_args', $query, $args ) );
+	}
+
+	/**
+	 * Normalize a timeframe like "1 year", "6 months", "90 days" or "2 weeks".
+	 *
+	 * @param mixed $value Raw timeframe.
+	 * @return string Normalized ("6 months"), or '' when empty or not understood.
+	 */
+	public static function sanitize_timeframe( $value ) {
+		$value = strtolower( trim( (string) $value ) );
+		if ( ! preg_match( '/^(\d{1,4})\s*(day|week|month|year)s?$/', $value, $m ) || 0 === (int) $m[1] ) {
+			return '';
+		}
+		return (int) $m[1] . ' ' . $m[2] . ( 1 === (int) $m[1] ? '' : 's' );
+	}
+
+	/**
+	 * First date inside a timeframe, counting back from today.
+	 *
+	 * @param string $timeframe Timeframe, e.g. "1 year".
+	 * @return int Midnight-UTC timestamp, or 0 for no limit.
+	 */
+	public static function timeframe_start( $timeframe ) {
+		$timeframe = self::sanitize_timeframe( $timeframe );
+		if ( ! $timeframe ) {
+			return 0;
+		}
+		return ( new DateTimeImmutable( '@' . self::today() ) )->modify( '-' . $timeframe )->getTimestamp();
+	}
+
+	/**
+	 * When a past event leaves a list limited to a timeframe: the end of the
+	 * day that is one timeframe after the event, in the site's timezone.
+	 *
+	 * @param int    $timestamp Event date (midnight UTC).
+	 * @param string $timeframe Timeframe, e.g. "1 year".
+	 * @return int Unix time, or 0 for never.
+	 */
+	public static function timeframe_expires( $timestamp, $timeframe ) {
+		$timeframe = self::sanitize_timeframe( $timeframe );
+		if ( ! $timestamp || ! $timeframe ) {
+			return 0;
+		}
+		return self::expires_at( ( new DateTimeImmutable( '@' . $timestamp ) )->modify( '+' . $timeframe )->getTimestamp() );
 	}
 
 	/**

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+- `[past_events]` shortcode: past events, newest first, with an optional `timeframe` ("1 year", "6 months"…); events roll off as they age out, even on cached pages.
+- `heading` option for `[events]` and `[past_events]`: an `<h2>` above the list; heading and list disappear entirely when there are no events.
+
 ## 1.7.0
 - WordPress Abilities API support (WordPress 6.9+): create, update, list and trash events, exposed to AI agents through the MCP Adapter.
 - The editor box and the abilities share one sanitizing routine.

@@ -122,3 +122,8 @@ table.ot_event_list td {
 .ot-event-details__link {
 	margin: 0.75em 0 0;
 }
+
+/* Past events: the whole section (heading included) disappears when empty. */
+.ot-events-section[hidden] {
+	display: none !important;
+}

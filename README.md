@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.7.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.8.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -54,10 +54,27 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 
 | Output | How to place it | Options |
 |---|---|---|
-| Event list | Shortcode `[events]` | `limit="5"` (0 or omitted = all), `category="speaking,workshops"` (slugs; any match), `layout="tour"` (see §2b; omitted = default) |
+| Event list | Shortcode `[events]` | `limit="5"` (0 or omitted = all), `category="speaking,workshops"` (slugs; any match), `layout="tour"` (see §2b; omitted = default), `heading="Upcoming Events"` (see below) |
+| Past events | Shortcode `[past_events]` | `timeframe="1 year"`, `heading="Past Events"`, plus `limit`, `category` and `layout` as above (see below) |
 | Event list | Block **Upcoming Events** (`outthink/events`) | Sidebar: Layout dropdown, number of events (0 = all), category checkboxes. Supports wide/full alignment, margin, padding |
 | Event list (compact) | Widget **Upcoming Events Widget** | Title, number of events, category slugs |
 | Event details box | Automatically above the content on single event pages | Or place it manually with `[event_details]` (current event) or `[event_details id="123"]`. Manual placement turns off the automatic box on that page |
+
+### Headings and past events
+
+`heading="…"` puts an `<h2 class="ot-events-section__heading">` above the list, and the heading and list are wrapped in `<section class="ot-events-section ot-events-section--upcoming|past" data-ot-events-section>`. **When there are no events, the whole section, heading included, is hidden**, both when the page is built and when the last event rolls off in the browser. Without `heading`, `[events]` works exactly as before: no `<h2>`, and the template's "no events" message shows when the list is empty.
+
+`[past_events]` lists events dated before today, **newest first**. An event moves from the upcoming list to the past list once its day ends. It always uses the section wrapper (hidden when empty), with an `<h2>` only when `heading` is given.
+
+- `timeframe` limits the list to events within that long ago: `"90 days"`, `"2 weeks"`, `"6 months"`, `"1 year"` (a number plus day/week/month/year). Each event rolls off once it is older than the timeframe, including on cached pages. Omit it to show all past events. An unrecognized value shows all past events and leaves an HTML comment for editors.
+- `limit`, `category` and `layout` work as for `[events]`. The same templates and layouts are used. Templates can check `$args['when']` (`'upcoming'` or `'past'`) to vary wording, e.g. "Recap" instead of "Event Details".
+
+```
+[events heading="Upcoming Events" layout="cards"]
+[past_events heading="Past Events" timeframe="1 year" limit="6" layout="table"]
+```
+
+An empty section stays in the page source with the `hidden` attribute (invisible to visitors and screen readers) so that, on a cached page, the refresh can reveal it when events appear.
 
 **Beaver Builder:** use the shortcode in a Shortcode/HTML module. On Beaver Themer single-event layouts, the details box appears in the Post Content module automatically. You can also put `[event_details]` anywhere in the layout.
 
@@ -164,7 +181,7 @@ Each prepared event is an array (escape on output; `content` is already-rendered
 | `month_key` | `2027-03` | For grouping by month |
 | `year` | `2027` | |
 | `date_label` | `Monday, March 1st, 2027` | |
-| `is_past` | `false` | Only ever true on single pages |
+| `is_past` | `false` | True on single pages for past events, and for every event in `[past_events]` |
 | `expires` | `1803967200` | Unix time the event's day ends (site timezone) |
 | `permalink` | `https://site/event/local-event/` | Event's own page |
 | `venue_url` | `https://theplace.com` | May be empty |
@@ -184,7 +201,7 @@ Each prepared event is an array (escape on output; `content` is already-rendered
 `assets/js/ot-events-front.js` keeps lists current on cached pages:
 
 1. **Roll-off:** on load and every minute, it removes any element whose `data-ot-expires` time has passed. It also removes now-empty groups, re-applies the `even` class to the remaining events (1st, 3rd, 5th…), and swaps in the empty state when nothing is left.
-2. **Refresh:** it fetches the list again from `GET /wp-json/outthink-events/v1/events?view=list&limit=5&category=a,b` (sent with no-cache headers plus an hourly cache-busting parameter) and replaces the wrapper's contents. That picks up events added or edited since the page was cached.
+2. **Refresh:** it fetches the list again from `GET /wp-json/outthink-events/v1/events?view=list&limit=5&category=a,b` (past lists add `&when=past&timeframe=1+year`; sent with no-cache headers plus an hourly cache-busting parameter) and replaces the wrapper's contents. That picks up events added or edited since the page was cached.
 
 The plugin outputs the wrapper itself. Templates render only what goes inside it:
 
@@ -194,13 +211,13 @@ The plugin outputs the wrapper itself. Templates render only what goes inside it
 </div>
 ```
 
-(The block adds `wp-block-outthink-events` plus alignment/spacing classes to the same wrapper.)
+(The block adds `wp-block-outthink-events` plus alignment/spacing classes to the same wrapper. Past lists add `ot-events--past data-when="past" data-timeframe="…"`. With a heading, or for past events, the wrapper sits inside the `data-ot-events-section` section described in §2, which the script hides when the list is empty.)
 
 A template **must keep** these markers or roll-off breaks:
 
 | Marker | Put it on | Effect |
 |---|---|---|
-| `<?php echo $event['attributes']; ?>` | The element for each event | Removed when the event's day ends |
+| `<?php echo $event['attributes']; ?>` | The element for each event | Removed when the event's day ends (past lists: when it falls outside the timeframe; `"0"` = never) |
 | `data-ot-group` | Any element grouping events (e.g. a month) | Removed when it no longer contains events |
 | `data-ot-empty` | The "no events" message (render it always; add `hidden` when there are events) | Shown when no events remain |
 | `data-ot-hide-when-empty` | Anything to hide when empty (e.g. the table and its header) | Hidden when no events remain |

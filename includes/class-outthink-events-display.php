@@ -35,6 +35,7 @@ class Outthink_Events_Display {
 		add_action( 'enqueue_block_editor_assets', array( $this, 'block_editor_data' ) );
 		add_filter( 'the_content', array( $this, 'add_single_details' ), 20 );
 		add_shortcode( 'events', array( $this, 'shortcode_events' ) );
+		add_shortcode( 'past_events', array( $this, 'shortcode_past_events' ) );
 		add_shortcode( 'event_details', array( $this, 'shortcode_event_details' ) );
 	}
 
@@ -65,26 +66,30 @@ class Outthink_Events_Display {
 	 * Normalize list arguments from a shortcode, block or REST request.
 	 *
 	 * @param array $args Raw arguments.
-	 * @return array{limit: int, category: string[], view: string, layout: string}
+	 * @return array{limit: int, category: string[], view: string, layout: string, when: string, timeframe: string}
 	 */
 	public static function normalize_args( $args ) {
 		$args     = wp_parse_args(
 			(array) $args,
 			array(
-				'limit'    => 0,
-				'category' => array(),
-				'view'     => 'list',
-				'layout'   => 'default',
+				'limit'     => 0,
+				'category'  => array(),
+				'view'      => 'list',
+				'layout'    => 'default',
+				'when'      => 'upcoming',
+				'timeframe' => '',
 			)
 		);
 		$category = is_array( $args['category'] ) ? $args['category'] : explode( ',', (string) $args['category'] );
 		$category = array_values( array_filter( array_map( 'sanitize_title', array_map( 'trim', $category ) ) ) );
 
 		return array(
-			'limit'    => max( 0, (int) $args['limit'] ),
-			'category' => $category,
-			'view'     => in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'list',
-			'layout'   => sanitize_key( (string) $args['layout'] ) ? sanitize_key( (string) $args['layout'] ) : 'default',
+			'limit'     => max( 0, (int) $args['limit'] ),
+			'category'  => $category,
+			'view'      => in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'list',
+			'layout'    => sanitize_key( (string) $args['layout'] ) ? sanitize_key( (string) $args['layout'] ) : 'default',
+			'when'      => 'past' === $args['when'] ? 'past' : 'upcoming',
+			'timeframe' => 'past' === $args['when'] ? Outthink_Events::sanitize_timeframe( $args['timeframe'] ) : '',
 		);
 	}
 
@@ -97,8 +102,16 @@ class Outthink_Events_Display {
 	public static function render_inner( $args ) {
 		self::$rendering_list = true;
 		$events               = array();
-		foreach ( Outthink_Events::get_upcoming_events( $args ) as $post ) {
-			$events[] = Outthink_Events::prepare_event( $post, 'list' === $args['view'] );
+		$past                 = 'past' === $args['when'];
+		$posts                = $past ? Outthink_Events::get_past_events( $args ) : Outthink_Events::get_upcoming_events( $args );
+		foreach ( $posts as $post ) {
+			$event = Outthink_Events::prepare_event( $post, 'list' === $args['view'] );
+			if ( $past ) {
+				// A past event leaves the list once it falls outside the timeframe; "0" means it never does.
+				$event['expires']    = Outthink_Events::timeframe_expires( $event['timestamp'], $args['timeframe'] );
+				$event['attributes'] = sprintf( ' data-ot-expires="%d"', $event['expires'] );
+			}
+			$events[] = $event;
 		}
 		$html                 = self::render_template( $args['view'], $events, $args );
 		self::$rendering_list = false;
@@ -121,11 +134,16 @@ class Outthink_Events_Display {
 	/**
 	 * Render a complete list with its wrapper and enqueue its CSS and JS.
 	 *
-	 * @param array $args             limit, category, view.
+	 * With a heading, and always for past events, the list is wrapped in a
+	 * section with the heading as an <h2>. The whole section is hidden whenever
+	 * the list has no events (server-side and as events roll off in the browser).
+	 *
+	 * @param array $args             limit, category, view, layout, when, timeframe, heading.
 	 * @param bool  $is_block         Use the block editor's wrapper attributes (alignment, spacing).
 	 * @return string
 	 */
 	public static function render( $args, $is_block = false ) {
+		$heading = isset( $args['heading'] ) ? (string) $args['heading'] : '';
 		$args  = self::normalize_args( $args );
 		$inner = self::render_inner( $args );
 
@@ -142,6 +160,11 @@ class Outthink_Events_Display {
 			'data-limit'     => (string) $args['limit'],
 			'data-category'  => implode( ',', $args['category'] ),
 		);
+		if ( 'past' === $args['when'] ) {
+			$attributes['class']         .= ' ot-events--past';
+			$attributes['data-when']      = 'past';
+			$attributes['data-timeframe'] = $args['timeframe'];
+		}
 		// Lets the refresh keep "Edit This Event" links for logged-in editors.
 		if ( is_user_logged_in() ) {
 			$attributes['data-nonce'] = wp_create_nonce( 'wp_rest' );
@@ -156,7 +179,20 @@ class Outthink_Events_Display {
 			}
 		}
 
-		return '<div ' . trim( $wrapper ) . '>' . $inner['html'] . '</div>';
+		$list    = '<div ' . trim( $wrapper ) . '>' . $inner['html'] . '</div>';
+		$heading = trim( $heading );
+		if ( 'past' !== $args['when'] && '' === $heading ) {
+			return $list;
+		}
+
+		// Kept in the page (hidden) when empty, so the refresh can reveal it if events appear on a cached page.
+		return sprintf(
+			'<section class="ot-events-section ot-events-section--%s" data-ot-events-section%s>%s%s</section>',
+			esc_attr( $args['when'] ),
+			$inner['count'] ? '' : ' hidden',
+			'' !== $heading ? '<h2 class="ot-events-section__heading">' . esc_html( $heading ) . '</h2>' : '',
+			$list
+		);
 	}
 
 	/**
@@ -268,7 +304,10 @@ class Outthink_Events_Display {
 	 * ------------------------------------------------------------------ */
 
 	/**
-	 * [events limit="5" category="speaking,workshops"]
+	 * [events limit="5" category="speaking,workshops" layout="cards" heading="Upcoming Events"]
+	 *
+	 * With a heading, the heading and list disappear entirely when there are no
+	 * upcoming events; without one, the template's empty message shows instead.
 	 *
 	 * @param array|string $atts Shortcode attributes.
 	 * @return string
@@ -279,11 +318,46 @@ class Outthink_Events_Display {
 				'limit'    => 0,
 				'category' => '',
 				'layout'   => 'default',
+				'heading'  => '',
 			),
 			$atts,
 			'events'
 		);
 		return self::render( $atts );
+	}
+
+	/**
+	 * [past_events heading="Past Events" timeframe="1 year" limit="5" category="a,b" layout="cards"]
+	 *
+	 * Events before today, newest first. With a timeframe, only events within
+	 * that long ago, and they roll off as they age out. Renders nothing visible
+	 * (not even the heading) when there are no events. No heading, no <h2>.
+	 *
+	 * @param array|string $atts Shortcode attributes.
+	 * @return string
+	 */
+	public function shortcode_past_events( $atts ) {
+		$atts = shortcode_atts(
+			array(
+				'heading'   => '',
+				'timeframe' => '',
+				'limit'     => 0,
+				'category'  => '',
+				'layout'    => 'default',
+			),
+			$atts,
+			'past_events'
+		);
+
+		$notice = '';
+		if ( '' !== trim( $atts['timeframe'] ) && ! Outthink_Events::sanitize_timeframe( $atts['timeframe'] ) && current_user_can( 'edit_posts' ) ) {
+			$notice = sprintf(
+				'<!-- Out:Think Events: timeframe "%s" not understood (use e.g. "1 year", "6 months", "90 days"); showing all past events. -->',
+				esc_html( $atts['timeframe'] )
+			);
+		}
+
+		return $notice . self::render( array( 'when' => 'past' ) + $atts );
 	}
 
 	/**
@@ -397,25 +471,35 @@ class Outthink_Events_Display {
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'rest_events' ),
 				'args'                => array(
-					'limit'    => array(
+					'limit'     => array(
 						'type'    => 'integer',
 						'minimum' => 0,
 						'maximum' => 100,
 						'default' => 0,
 					),
-					'category' => array(
+					'category'  => array(
 						'type'    => 'string',
 						'default' => '',
 					),
-					'view'     => array(
+					'view'      => array(
 						'type'    => 'string',
 						'enum'    => self::VIEWS,
 						'default' => 'list',
 					),
-					'layout'   => array(
+					'layout'    => array(
 						'type'    => 'string',
 						'pattern' => '^[a-z0-9_-]*$',
 						'default' => 'default',
+					),
+					'when'      => array(
+						'type'    => 'string',
+						'enum'    => array( 'upcoming', 'past' ),
+						'default' => 'upcoming',
+					),
+					'timeframe' => array(
+						'type'    => 'string',
+						'pattern' => '^([0-9]{1,4} ?(day|week|month|year)s?)?$',
+						'default' => '',
 					),
 				),
 			)
@@ -423,7 +507,7 @@ class Outthink_Events_Display {
 	}
 
 	/**
-	 * GET /wp-json/outthink-events/v1/events?limit=5&category=a,b&view=list&layout=cards
+	 * GET /wp-json/outthink-events/v1/events?limit=5&category=a,b&view=list&layout=cards&when=past&timeframe=1+year
 	 *
 	 * Returns the inner list HTML. Sent with no-cache headers; the front-end script
 	 * also adds an hourly cache-busting parameter for hosts that cache the API anyway.
@@ -434,10 +518,12 @@ class Outthink_Events_Display {
 	public function rest_events( $request ) {
 		$args  = self::normalize_args(
 			array(
-				'limit'    => $request['limit'],
-				'category' => $request['category'],
-				'view'     => $request['view'],
-				'layout'   => $request['layout'],
+				'limit'     => $request['limit'],
+				'category'  => $request['category'],
+				'view'      => $request['view'],
+				'layout'    => $request['layout'],
+				'when'      => $request['when'],
+				'timeframe' => $request['timeframe'],
 			)
 		);
 		$inner = self::render_inner( $args );

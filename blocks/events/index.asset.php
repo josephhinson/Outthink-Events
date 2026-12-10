@@ -11,5 +11,5 @@ return array(
 		'wp-i18n',
 		'wp-server-side-render',
 	),
-	'version'      => '1.7.0',
+	'version'      => '1.8.0',
 );
