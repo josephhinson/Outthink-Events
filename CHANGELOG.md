@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+- WordPress Abilities API support (WordPress 6.9+): create, update, list and trash events, exposed to AI agents through the MCP Adapter.
+- The editor box and the abilities share one sanitizing routine.
+
 ## 1.6.0
 - Updates now arrive from GitHub: new versions appear on the WordPress Updates and Plugins screens of every site.
 - Optional `OT_EVENTS_GITHUB_TOKEN` and `OT_EVENTS_DISABLE_UPDATES` settings for `wp-config.php`.

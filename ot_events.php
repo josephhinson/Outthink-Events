@@ -3,7 +3,7 @@
  * Plugin Name:       Out:Think Events
  * Plugin URI:        https://outthinkgroup.com/
  * Description:       A simple way to add events and show them in an upcoming list that stays current, even on cached pages.
- * Version:           1.6.0
+ * Version:           1.7.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Joseph Hinson
@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OT_EVENTS_VERSION', '1.6.0' );
+define( 'OT_EVENTS_VERSION', '1.7.0' );
 define( 'OT_EVENTS_FILE', __FILE__ );
 define( 'OT_EVENTS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OT_EVENTS_URL', plugin_dir_url( __FILE__ ) );
@@ -39,11 +39,13 @@ require_once OT_EVENTS_DIR . 'includes/class-outthink-events.php';
 require_once OT_EVENTS_DIR . 'includes/class-outthink-events-display.php';
 require_once OT_EVENTS_DIR . 'includes/class-outthink-events-privacy.php';
 require_once OT_EVENTS_DIR . 'includes/class-ot-events-widget.php';
+require_once OT_EVENTS_DIR . 'includes/class-abilities.php';
 require_once OT_EVENTS_DIR . 'includes/updater.php';
 
-$OutthinkEvents        = new Outthink_Events();
-$OutthinkEventsDisplay = new Outthink_Events_Display();
-$OutthinkEventsPrivacy = new Outthink_Events_Privacy();
+$OutthinkEvents          = new Outthink_Events();
+$OutthinkEventsDisplay   = new Outthink_Events_Display();
+$OutthinkEventsPrivacy   = new Outthink_Events_Privacy();
+$OutthinkEventsAbilities = new Outthink_Events_Abilities();
 
 register_activation_hook(
 	__FILE__,

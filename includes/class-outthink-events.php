@@ -17,6 +17,9 @@ class Outthink_Events {
 	const NONCE     = 'ot_events_noncename';
 	const LINK_TO   = array( 'local', 'venue', 'none' );
 
+	/** Event meta keys saved from the editor box and the Abilities API. */
+	const META_FIELDS = array( 'ot_e_venue', 'ot_e_location', 'ot_e_date', 'ot_e_time', 'ot_e_link', 'ot_e_link_to' );
+
 	/** @var string Kept for backwards compatibility with code that read $OutthinkEvents->post_type. */
 	public $post_type = self::POST_TYPE;
 
@@ -394,21 +397,62 @@ class Outthink_Events {
 			return;
 		}
 
-		$fields = array(
-			'ot_e_venue'    => sanitize_text_field( wp_unslash( $_POST['ot_e_venue'] ?? '' ) ),
-			'ot_e_location' => sanitize_text_field( wp_unslash( $_POST['ot_e_location'] ?? '' ) ),
-			'ot_e_link'     => esc_url_raw( wp_unslash( $_POST['ot_e_link'] ?? '' ) ),
-			'ot_e_time'     => sanitize_text_field( wp_unslash( $_POST['ot_e_time'] ?? '' ) ),
-			'ot_e_link_to'  => self::sanitize_link_to( sanitize_key( wp_unslash( $_POST['ot_e_link_to'] ?? '' ) ) ),
-		);
+		$raw = array();
+		foreach ( self::META_FIELDS as $key ) {
+			$raw[ $key ] = wp_unslash( $_POST[ $key ] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_fields().
+		}
+		$fields = self::sanitize_fields( $raw );
 
 		// An unreadable date keeps the previously saved one rather than wiping it.
-		$raw_date = sanitize_text_field( wp_unslash( $_POST['ot_e_date'] ?? '' ) );
-		$date     = self::parse_date( $raw_date );
-		if ( '' === $raw_date || $date ) {
-			$fields['ot_e_date'] = $date;
+		if ( '' !== trim( (string) $raw['ot_e_date'] ) && ! $fields['ot_e_date'] ) {
+			unset( $fields['ot_e_date'] );
 		}
 
+		self::save_fields( $post_id, $fields );
+	}
+
+	/**
+	 * Sanitize raw (unslashed) event field values, keyed by meta key.
+	 *
+	 * Only keys that are passed come back, so callers can update a subset.
+	 * Dates go through parse_date() and come back as a midnight-UTC
+	 * timestamp, or 0 when unreadable. Shared by the editor box and the
+	 * Abilities API.
+	 *
+	 * @param array $raw Meta key => raw value.
+	 * @return array Meta key => sanitized value.
+	 */
+	public static function sanitize_fields( array $raw ) {
+		$fields = array();
+		foreach ( $raw as $key => $value ) {
+			$value = is_scalar( $value ) ? (string) $value : '';
+			switch ( $key ) {
+				case 'ot_e_venue':
+				case 'ot_e_location':
+				case 'ot_e_time':
+					$fields[ $key ] = sanitize_text_field( $value );
+					break;
+				case 'ot_e_link':
+					$fields[ $key ] = esc_url_raw( trim( $value ) );
+					break;
+				case 'ot_e_link_to':
+					$fields[ $key ] = self::sanitize_link_to( sanitize_key( $value ) );
+					break;
+				case 'ot_e_date':
+					$fields[ $key ] = self::parse_date( sanitize_text_field( $value ) );
+					break;
+			}
+		}
+		return $fields;
+	}
+
+	/**
+	 * Write sanitized fields to an event. Empty values delete the meta.
+	 *
+	 * @param int   $post_id Event ID.
+	 * @param array $fields  Output of sanitize_fields().
+	 */
+	public static function save_fields( $post_id, array $fields ) {
 		foreach ( $fields as $key => $value ) {
 			if ( '' === $value || 0 === $value ) {
 				delete_post_meta( $post_id, $key );

@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.6.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.7.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -20,6 +20,7 @@ Use this guide when designing the front end. It describes the data each template
 | `assets/js/ot-events-front.js` | Roll-off + refresh on the front end |
 | `assets/js/ot-events-admin.js` | Live date preview in the editor (admin only) |
 | `blocks/events/` | "Upcoming Events" block (`block.json`, editor script; no build step) |
+| `includes/class-abilities.php` | Abilities API / MCP: create, update, list and trash events (see §10) |
 | `includes/updater.php` | Update checks against GitHub (see §9) |
 | `lib/plugin-update-checker/` | Bundled Plugin Update Checker library (MIT); don't edit |
 | `CHANGELOG.md` | Version history, shown in WordPress's "View details" popup |
@@ -346,3 +347,24 @@ The tag's version must match the `Version:` header in that commit, or sites will
 The repository URL can be changed with the `ot_events_update_repository` filter (for a fork).
 
 Keep site-specific designs in the theme (`yourtheme/outthink-events/`), never in the plugin folder: an update replaces the whole plugin folder.
+
+---
+
+## 10. MCP / Abilities
+
+On WordPress 6.9+ the plugin registers four [Abilities API](https://developer.wordpress.org/apis/abilities-api/) abilities in the **`outthink-events`** category. With the [MCP Adapter](https://github.com/WordPress/mcp-adapter) plugin active they appear in its default server (`mcp-adapter-discover-abilities`), so an AI agent can manage events. They are also callable over REST at `/wp-json/wp-abilities/v1/abilities/{name}/run`. On older WordPress versions nothing is registered.
+
+| Ability | Input | Permission |
+|---|---|---|
+| `outthink-events/create-event` | `title`*, `date`* (`YYYY-MM-DD`), `description` (HTML → post content), `excerpt`, `venue`, `location`, `time` (free text), `link` (URL), `link_to` (`local`/`venue`/`none`), `categories` (slugs; missing ones are created), `status` (`publish`/`draft`, default **`draft`**) | `edit_posts`; publishing needs `publish_posts`, new categories need the term-editing capability |
+| `outthink-events/update-event` | `id`* plus any create field; only fields passed change. `categories` replaces the list; an empty string clears venue/location/time/link | `edit_post` on that event |
+| `outthink-events/list-events` | `upcoming_only` (default `true`), `category` (slug or comma list), `status` (`publish`/`draft`/`any`, default `any`), `limit` (1–200, default 50). Read-only | `edit_posts` |
+| `outthink-events/delete-event` | `id`*. Moves the event to the trash (restorable). Destructive | `edit_post` and `delete_post` on that event |
+
+\* required
+
+Create and update return the event: `id`, `title`, `status`, `date`, `time`, `venue`, `location`, `link`, `link_to`, `categories`, `permalink`, `description`, `excerpt`. List returns `count` and `events` with the same fields minus description and excerpt.
+
+Fields go through the same sanitizing as the editor box (`Outthink_Events::sanitize_fields()` / `save_fields()`), and dates are stored the same way (midnight-UTC timestamp in `ot_e_date`). Impossible dates (`2027-02-30`) and invalid URLs are rejected rather than saved.
+
+Only **published** events appear in `[events]`, the block, the widget and `/wp-json/outthink-events/v1/events`, so an agent must pass `status: "publish"` (or a person publishes the draft) for an event to go live. Agents should call `list-events` first to avoid creating duplicates.
