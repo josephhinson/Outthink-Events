@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.8.1) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.8.2) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -64,7 +64,7 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 | Output | How to place it | Options |
 |---|---|---|
 | Event list | Shortcode `[events]` | `limit="5"` (0 or omitted = all), `category="speaking,workshops"` (slugs; any match), `layout="tour"` (see §2b; omitted = default), `heading="Upcoming Events"` (see below) |
-| Past events | Shortcode `[past_events]` | `timeframe="1 year"`, `heading="Past Events"`, plus `limit`, `category` and `layout` as above (see below) |
+| Past events | Shortcode `[past_events]` | `timeframe="1 year"` or `timeframe="2026"`, `heading="Past Events"`, plus `limit`, `category` and `layout` as above (see below) |
 | Event list | Block **Upcoming Events** (`outthink/events`) | Sidebar: Layout dropdown, number of events (0 = all), category checkboxes. Supports wide/full alignment, margin, padding |
 | Event list (compact) | Widget **Upcoming Events Widget** | Title, number of events, category slugs |
 | Event details box | Automatically above the content on single event pages | Or place it manually with `[event_details]` (current event) or `[event_details id="123"]`. Manual placement turns off the automatic box on that page |
@@ -75,12 +75,17 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 
 `[past_events]` lists events dated before today, **newest first**. An event moves from the upcoming list to the past list once its day ends. It always uses the section wrapper (hidden when empty), with an `<h2>` only when `heading` is given.
 
-- `timeframe` limits the list to events within that long ago: `"90 days"`, `"2 weeks"`, `"6 months"`, `"1 year"` (a number plus day/week/month/year). Each event rolls off once it is older than the timeframe, including on cached pages. Omit it to show all past events. An unrecognized value shows all past events and leaves an HTML comment for editors.
+- `timeframe` limits the list in one of two ways:
+  - **A length of time back from today:** `"90 days"`, `"2 weeks"`, `"6 months"`, `"1 year"` (a number plus day/week/month/year). Each event rolls off once it is older than the timeframe, including on cached pages.
+  - **A calendar year:** `"2026"` shows the past events dated January 1–December 31 of that year. They never roll off; during the current year, events join the list as each one passes. A future year shows nothing (the section stays hidden).
+
+  Omit it to show all past events. An unrecognized value shows all past events and leaves an HTML comment for editors.
 - `limit`, `category` and `layout` work as for `[events]`. The same templates and layouts are used. Templates can check `$args['when']` (`'upcoming'` or `'past'`) to vary wording, e.g. "Recap" instead of "Event Details".
 
 ```
 [events heading="Upcoming Events" layout="cards"]
 [past_events heading="Past Events" timeframe="1 year" limit="6" layout="table"]
+[past_events heading="2026 Appearances" timeframe="2026"]
 ```
 
 An empty section stays in the page source with the `hidden` attribute (invisible to visitors and screen readers) so that, on a cached page, the refresh can reveal it when events appear.

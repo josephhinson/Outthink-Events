@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.2
+- `[past_events timeframe="2026"]`: a four-digit year shows that calendar year's past events.
+
 ## 1.8.1
 - Admin Events list shows date, time, venue, location and details link as columns; sorts by event date (or venue/location); adds Upcoming and Past views and a category filter.
 - Quick Edit includes all event fields.

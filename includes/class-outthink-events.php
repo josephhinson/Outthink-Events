@@ -170,7 +170,7 @@ class Outthink_Events {
 	 * @param array $args {
 	 *     @type int      $limit     Maximum number of events; 0 or -1 for all.
 	 *     @type string[] $category  Event category slugs; events in any of them are included.
-	 *     @type string   $timeframe Only events within this long ago, e.g. "1 year" (see sanitize_timeframe()). Empty for all.
+	 *     @type string   $timeframe Only events within this long ago ("1 year") or in one calendar year ("2026"); see sanitize_timeframe(). Empty for all.
 	 * }
 	 * @return WP_Post[]
 	 */
@@ -197,10 +197,12 @@ class Outthink_Events {
 
 		if ( $past ) {
 			$since       = self::timeframe_start( $args['timeframe'] );
+			$until       = self::timeframe_end( $args['timeframe'] );
+			$until       = $until ? min( $until, $today - 1 ) : $today - 1;
 			$date_clause = $since
 				? array(
 					'key'     => 'ot_e_date',
-					'value'   => array( $since, $today - 1 ),
+					'value'   => array( $since, $until ),
 					'compare' => 'BETWEEN',
 					'type'    => 'NUMERIC',
 				)
@@ -249,13 +251,17 @@ class Outthink_Events {
 	}
 
 	/**
-	 * Normalize a timeframe like "1 year", "6 months", "90 days" or "2 weeks".
+	 * Normalize a timeframe: a length of time back from today ("1 year",
+	 * "6 months", "90 days", "2 weeks") or a calendar year ("2026").
 	 *
 	 * @param mixed $value Raw timeframe.
-	 * @return string Normalized ("6 months"), or '' when empty or not understood.
+	 * @return string Normalized ("6 months", "2026"), or '' when empty or not understood.
 	 */
 	public static function sanitize_timeframe( $value ) {
 		$value = strtolower( trim( (string) $value ) );
+		if ( self::is_year( $value ) ) {
+			return $value;
+		}
 		if ( ! preg_match( '/^(\d{1,4})\s*(day|week|month|year)s?$/', $value, $m ) || 0 === (int) $m[1] ) {
 			return '';
 		}
@@ -263,9 +269,17 @@ class Outthink_Events {
 	}
 
 	/**
-	 * First date inside a timeframe, counting back from today.
+	 * @param string $value Value.
+	 * @return bool Whether it's a four-digit year (1900–2199).
+	 */
+	private static function is_year( $value ) {
+		return (bool) preg_match( '/^(19|20|21)\d{2}$/', (string) $value );
+	}
+
+	/**
+	 * First date inside a timeframe: counting back from today, or January 1 of a year.
 	 *
-	 * @param string $timeframe Timeframe, e.g. "1 year".
+	 * @param string $timeframe Timeframe, e.g. "1 year" or "2026".
 	 * @return int Midnight-UTC timestamp, or 0 for no limit.
 	 */
 	public static function timeframe_start( $timeframe ) {
@@ -273,7 +287,21 @@ class Outthink_Events {
 		if ( ! $timeframe ) {
 			return 0;
 		}
+		if ( self::is_year( $timeframe ) ) {
+			return (int) gmmktime( 0, 0, 0, 1, 1, (int) $timeframe );
+		}
 		return ( new DateTimeImmutable( '@' . self::today() ) )->modify( '-' . $timeframe )->getTimestamp();
+	}
+
+	/**
+	 * Last date inside a calendar-year timeframe (December 31).
+	 *
+	 * @param string $timeframe Timeframe.
+	 * @return int Midnight-UTC timestamp, or 0 when the timeframe isn't a year.
+	 */
+	public static function timeframe_end( $timeframe ) {
+		$timeframe = self::sanitize_timeframe( $timeframe );
+		return self::is_year( $timeframe ) ? (int) gmmktime( 0, 0, 0, 12, 31, (int) $timeframe ) : 0;
 	}
 
 	/**
@@ -286,7 +314,8 @@ class Outthink_Events {
 	 */
 	public static function timeframe_expires( $timestamp, $timeframe ) {
 		$timeframe = self::sanitize_timeframe( $timeframe );
-		if ( ! $timestamp || ! $timeframe ) {
+		// Events in a calendar-year list never age out of it.
+		if ( ! $timestamp || ! $timeframe || self::is_year( $timeframe ) ) {
 			return 0;
 		}
 		return self::expires_at( ( new DateTimeImmutable( '@' . $timestamp ) )->modify( '+' . $timeframe )->getTimestamp() );

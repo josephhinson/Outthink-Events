@@ -330,7 +330,8 @@ class Outthink_Events_Display {
 	 * [past_events heading="Past Events" timeframe="1 year" limit="5" category="a,b" layout="cards"]
 	 *
 	 * Events before today, newest first. With a timeframe, only events within
-	 * that long ago, and they roll off as they age out. Renders nothing visible
+	 * that long ago ("1 year"), which roll off as they age out, or in one
+	 * calendar year ("2026"). Renders nothing visible
 	 * (not even the heading) when there are no events. No heading, no <h2>.
 	 *
 	 * @param array|string $atts Shortcode attributes.
@@ -352,7 +353,7 @@ class Outthink_Events_Display {
 		$notice = '';
 		if ( '' !== trim( $atts['timeframe'] ) && ! Outthink_Events::sanitize_timeframe( $atts['timeframe'] ) && current_user_can( 'edit_posts' ) ) {
 			$notice = sprintf(
-				'<!-- Out:Think Events: timeframe "%s" not understood (use e.g. "1 year", "6 months", "90 days"); showing all past events. -->',
+				'<!-- Out:Think Events: timeframe "%s" not understood (use e.g. "1 year", "6 months", "90 days" or a year like "2026"); showing all past events. -->',
 				esc_html( $atts['timeframe'] )
 			);
 		}
@@ -498,7 +499,7 @@ class Outthink_Events_Display {
 					),
 					'timeframe' => array(
 						'type'    => 'string',
-						'pattern' => '^([0-9]{1,4} ?(day|week|month|year)s?)?$',
+						'pattern' => '^([0-9]{1,4} ?(day|week|month|year)s?|[0-9]{4})?$',
 						'default' => '',
 					),
 				),
