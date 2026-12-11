@@ -25,9 +25,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $ot_has_events = ! empty( $events );
-$ot_pad        = static function ( $day ) {
-	return str_pad( (string) $day, 2, '0', STR_PAD_LEFT );
-};
 ?>
 <p class="ot-rows__empty" data-ot-empty<?php echo $ot_has_events ? ' hidden' : ''; ?>>
 	<?php echo 'past' === ( $args['when'] ?? '' ) ? esc_html__( 'No past events.', 'outthink-events' ) : esc_html__( 'No upcoming events.', 'outthink-events' ); ?>
@@ -39,7 +36,10 @@ $ot_pad        = static function ( $day ) {
 	foreach ( $events as $event ) :
 		$ot_private = ! empty( $event['is_private'] );
 		$ot_multi   = ! empty( $event['is_multiday'] );
-		$ot_day     = $ot_multi ? $ot_pad( $event['start_day'] ) . '–' . $ot_pad( $event['day'] ) : $ot_pad( $event['day'] );
+		// Month first, days without a leading zero: "JAN 8", "JAN 12–15", "JAN 30 – FEB 2".
+		$ot_parts   = ( $ot_multi && $event['start_month_key'] !== $event['month_key'] )
+			? array( array( $event['start_month_short'], $event['start_day'] ), array( $event['month_short'], $event['day'] ) )
+			: array( array( $event['month_short'], $ot_multi ? $event['start_day'] . '–' . $event['day'] : $event['day'] ) );
 		// Location leads; the title moves to the line underneath. With no location, the title stays on top.
 		$ot_top  = $event['location'] ? $event['location'] : ( $ot_private ? __( 'Private Event', 'outthink-events' ) : $event['title'] );
 		$ot_meta = array_filter( array( $event['location'] ? $event['title'] : '', $event['time'] ) );
@@ -47,8 +47,11 @@ $ot_pad        = static function ( $day ) {
 		<article class="ot-row<?php echo $ot_private ? ' is-private' : ''; ?>" role="listitem"<?php echo $event['attributes']; // phpcs:ignore WordPress.Security.EscapeOutput -- built by prepare_event(). ?>>
 			<p class="ot-row__date<?php echo $ot_multi ? ' ot-row__date--range' : ''; ?>">
 				<time datetime="<?php echo esc_attr( $event['start_iso_date'] ); ?>">
-					<span class="ot-row__day"><?php echo esc_html( $ot_day ); ?></span>
-					<span class="ot-row__month"><?php echo esc_html( $event['month_range'] ); ?></span>
+					<?php foreach ( $ot_parts as $ot_i => $ot_part ) : ?>
+						<?php if ( $ot_i ) : ?><span class="ot-row__sep" aria-hidden="true">–</span><?php endif; ?>
+						<span class="ot-row__month"><?php echo esc_html( $ot_part[0] ); ?></span>
+						<span class="ot-row__day"><?php echo esc_html( $ot_part[1] ); ?></span>
+					<?php endforeach; ?>
 				</time>
 			</p>
 

@@ -175,14 +175,23 @@ table.ot_event_list td {
 .ot-card__date time,
 .ot-row__date time {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 12px;
+	gap: 4px 10px;
+}
+/* Month first, then the day (38px everywhere): "JAN 8", "JAN 12–15", "JAN 30 – FEB 2". */
+.ot-card__sep,
+.ot-row__sep {
+	font-family: var(--ot-events-date-font);
+	font-size: 28px;
+	line-height: 1;
+	color: var(--ot-events-muted);
 }
 .ot-card__day {
 	font-family: var(--ot-events-date-font);
 	font-weight: 800;
-	font-size: 80px;
-	line-height: 0.8;
+	font-size: 38px;
+	line-height: 1;
 }
 .ot-card__month,
 .ot-row__month {
@@ -192,9 +201,6 @@ table.ot_event_list td {
 	text-transform: uppercase;
 	color: var(--ot-events-accent);
 }
-/* Multi-day: "12–15 JAN"; smaller numbers, the month wraps underneath if needed. */
-.ot-card__date--range time { flex-wrap: wrap; row-gap: 8px; }
-.ot-card__date--range .ot-card__day { font-size: 56px; }
 .ot-card__title {
 	margin-bottom: 20px !important;
 	font-weight: 600;
@@ -262,8 +268,6 @@ table.ot_event_list td {
 		padding: 28px 26px 30px;
 	}
 	.ot-card__date { margin-bottom: 14px !important; }
-	.ot-card__day { font-size: 64px; }
-	.ot-card__date--range .ot-card__day { font-size: 48px; }
 	.ot-card__month { font-size: 18px; }
 	.ot-card__title { font-size: 26px; margin-bottom: 16px !important; }
 }
@@ -273,23 +277,20 @@ table.ot_event_list td {
 .ot-row {
 	position: relative;
 	display: grid;
-	grid-template-columns: 150px minmax(0, 1fr) auto;
+	grid-template-columns: 200px minmax(0, 1fr) auto;
 	gap: 42px;
 	align-items: center;
 	padding: 29px 0;
 	border-bottom: 1px solid var(--ot-events-line);
 }
-.ot-row__date time { gap: 9px; }
 .ot-row__day {
 	font-family: var(--ot-events-date-font);
 	font-weight: 500;
-	font-size: 58px;
-	line-height: 0.9;
+	font-size: 38px;
+	line-height: 1;
 	letter-spacing: -0.04em;
 }
 .ot-row__month { font-size: 13px; letter-spacing: 0.12em; }
-.ot-row__date--range time { flex-wrap: wrap; row-gap: 6px; }
-.ot-row__date--range .ot-row__day { font-size: 38px; }
 .ot-row__title {
 	margin-bottom: 8px !important;
 	font-weight: 600;
@@ -325,7 +326,5 @@ table.ot_event_list td {
 		gap: 13px;
 		padding: 25px 0;
 	}
-	.ot-row__day { font-size: 40px; }
-	.ot-row__date--range .ot-row__day { font-size: 34px; }
 	.ot-row__link { justify-self: start; padding-top: 10px; }
 }

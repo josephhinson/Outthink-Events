@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.10.1
+- Table and Cards: dates read month first ("JAN 8", "JAN 12–15", "JAN 30 – FEB 2"), days have no leading zero, and day numbers are 38px everywhere (single and multi-day, desktop and mobile). The Table date column is 200px.
+
 ## 1.10.0
 - New built-in **Table** and **Cards** layouts, based on the Chip Bergh designs but neutral: they inherit the theme's fonts and colors, with `--ot-events-*` CSS variables for accents. Both show multi-day ranges and private events.
 - **Table is now the default** for `[events]` and the block. The old table is `layout="classic"`. Themes with their own `outthink-events/list.php` keep it as the default.

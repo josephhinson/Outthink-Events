@@ -23,9 +23,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $ot_has_events = ! empty( $events );
-$ot_pad        = static function ( $day ) {
-	return str_pad( (string) $day, 2, '0', STR_PAD_LEFT );
-};
 ?>
 <p class="ot-cards__empty" data-ot-empty<?php echo $ot_has_events ? ' hidden' : ''; ?>>
 	<?php echo 'past' === ( $args['when'] ?? '' ) ? esc_html__( 'No past events.', 'outthink-events' ) : esc_html__( 'No upcoming events.', 'outthink-events' ); ?>
@@ -37,13 +34,19 @@ $ot_pad        = static function ( $day ) {
 	foreach ( $events as $event ) :
 		$ot_private = ! empty( $event['is_private'] );
 		$ot_multi   = ! empty( $event['is_multiday'] );
-		$ot_day     = $ot_multi ? $ot_pad( $event['start_day'] ) . '–' . $ot_pad( $event['day'] ) : $ot_pad( $event['day'] );
+		// Month first, days without a leading zero: "JAN 8", "JAN 12–15", "JAN 30 – FEB 2".
+		$ot_parts   = ( $ot_multi && $event['start_month_key'] !== $event['month_key'] )
+			? array( array( $event['start_month_short'], $event['start_day'] ), array( $event['month_short'], $event['day'] ) )
+			: array( array( $event['month_short'], $ot_multi ? $event['start_day'] . '–' . $event['day'] : $event['day'] ) );
 		?>
 		<article class="ot-card<?php echo $ot_private ? ' ot-card--private' : ''; ?>"<?php echo $event['attributes']; // phpcs:ignore WordPress.Security.EscapeOutput -- built by prepare_event(). ?>>
 			<p class="ot-card__date<?php echo $ot_multi ? ' ot-card__date--range' : ''; ?>">
 				<time datetime="<?php echo esc_attr( $event['start_iso_date'] ); ?>">
-					<span class="ot-card__day"><?php echo esc_html( $ot_day ); ?></span>
-					<span class="ot-card__month"><?php echo esc_html( $event['month_range'] ); ?></span>
+					<?php foreach ( $ot_parts as $ot_i => $ot_part ) : ?>
+						<?php if ( $ot_i ) : ?><span class="ot-card__sep" aria-hidden="true">–</span><?php endif; ?>
+						<span class="ot-card__month"><?php echo esc_html( $ot_part[0] ); ?></span>
+						<span class="ot-card__day"><?php echo esc_html( $ot_part[1] ); ?></span>
+					<?php endforeach; ?>
 				</time>
 			</p>
 

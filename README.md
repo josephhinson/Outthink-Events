@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.10.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.10.1) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -138,7 +138,7 @@ Built in:
 | **Cards** | `[events layout="cards"]` | A card per event: big date, title, venue, city, time and an "Event Details →" link. One column on phones |
 | **Classic** | `[events layout="classic"]` | The month-grouped 4-column table that was the default before 1.10.0 |
 
-Table and Cards both show multi-day ranges ("12–15 JAN", "30–02 JAN–FEB") and private events (date, "Private Event" and the city only, with no link). They are neutral: they inherit the theme's fonts and text color and can be restyled with CSS variables (§6).
+Table and Cards both show multi-day ranges ("JAN 12–15", "JAN 30 – FEB 2") and private events (date, "Private Event" and the city only, with no link). They are neutral: they inherit the theme's fonts and text color and can be restyled with CSS variables (§6).
 
 **The default layout** is Table, with two exceptions:
 - If the theme has its own `outthink-events/list.php`, that stays the default, so a site with a custom list doesn't change.
@@ -347,7 +347,7 @@ Rows without data are omitted, and the box isn't printed at all if the event has
 
 Style handle `ot-events`. It's loaded wherever a list or the details box appears (not for the widget).
 
-- **Table and Cards:** see the variables below. Rows have 1px dividers, a 150px date column and a 42px gap; they stack below 700px. Cards are 290–324px wide with a light background and wrap to one column below 600px. Multi-day dates use a smaller day number.
+- **Table and Cards:** see the variables below. Rows have 1px dividers, a 200px date column and a 42px gap; they stack below 700px. Cards are 290–324px wide with a light background and wrap to one column below 600px. Dates read month first ("JAN 8", "JAN 12–15", "JAN 30 – FEB 2") with 38px day numbers.
 - **Classic table:** full width, horizontal rules only (`1px solid #434343`), theme vertical borders removed. 13px body, 14px headers, 24px day number and month headings, zebra rows `tr.even td { background: #f5f5f5 }`. Column widths: date 10%, location 15%, event 20%, details 40%. In the location column, venue and city sit on separate lines with the venue in semibold.
 - **Empty state:** italic paragraph.
 - **Details box:** light grey panel with a dark left border, label/value grid.
