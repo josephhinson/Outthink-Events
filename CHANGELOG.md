@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0
+- `content="excerpt"` or `content="full"` on `[events]` and `[past_events]` (and an **Event details** dropdown on the block) shows each event's description under its venue and title in the Table and Cards layouts. Excerpt falls back to the first 55 words of the description. Off by default; skipped for private events. New template value `summary`.
+- An `[events]` list inside an event's own description no longer repeats itself endlessly.
+
 ## 1.10.1
 - Table and Cards: dates read month first ("JAN 8", "JAN 12–15", "JAN 30 – FEB 2"), days have no leading zero, and day numbers are 38px everywhere (single and multi-day, desktop and mobile). The Table date column is 200px.
 

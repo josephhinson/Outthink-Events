@@ -8,7 +8,7 @@
  *
  * Markup contract (see templates/list-table.php):
  *   [data-ot-events]            list wrapper; data-view, data-layout, data-limit, data-category,
- *                               optional data-when="past", data-timeframe, data-nonce
+ *                               optional data-when="past", data-timeframe, data-content="full|excerpt", data-nonce
  *   [data-ot-events-section]    outer wrapper (past events: heading + list), hidden when the list is empty
  *   [data-ot-expires]           one event ("0" = never rolls off)
  *   [data-ot-group]             removed when it no longer contains events (e.g. a month)
@@ -60,6 +60,7 @@
 			category: root.dataset.category || '',
 			when: root.dataset.when || 'upcoming',
 			timeframe: root.dataset.timeframe || '',
+			content: root.dataset.content || '',
 			// Changes every hour, so a host that caches the API can't serve a stale list for long.
 			_: String( Math.floor( Date.now() / 3600000 ) ),
 		} );

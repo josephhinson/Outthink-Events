@@ -66,7 +66,7 @@ class Outthink_Events_Display {
 	 * Normalize list arguments from a shortcode, block or REST request.
 	 *
 	 * @param array $args Raw arguments.
-	 * @return array{limit: int, category: string[], view: string, layout: string, when: string, timeframe: string}
+	 * @return array{limit: int, category: string[], view: string, layout: string, when: string, timeframe: string, content: string}
 	 */
 	public static function normalize_args( $args ) {
 		$args     = wp_parse_args(
@@ -78,6 +78,7 @@ class Outthink_Events_Display {
 				'layout'    => 'default',
 				'when'      => 'upcoming',
 				'timeframe' => '',
+				'content'   => false,
 			)
 		);
 		$category = is_array( $args['category'] ) ? $args['category'] : explode( ',', (string) $args['category'] );
@@ -95,7 +96,50 @@ class Outthink_Events_Display {
 			'layout'    => $layout,
 			'when'      => 'past' === $args['when'] ? 'past' : 'upcoming',
 			'timeframe' => 'past' === $args['when'] ? Outthink_Events::sanitize_timeframe( $args['timeframe'] ) : '',
+			// '' (none), 'full' or 'excerpt': the description shown in the Table and Cards layouts.
+			'content'   => self::sanitize_content_mode( $args['content'] ),
 		);
+	}
+
+	/**
+	 * Normalize the content option: "full" (or true/1/yes) and "excerpt"; anything else is off.
+	 *
+	 * @param mixed $mode Raw value.
+	 * @return string '', 'full' or 'excerpt'.
+	 */
+	public static function sanitize_content_mode( $mode ) {
+		if ( is_bool( $mode ) ) {
+			return $mode ? 'full' : '';
+		}
+		$mode = strtolower( trim( (string) $mode ) );
+		if ( 'excerpt' === $mode ) {
+			return 'excerpt';
+		}
+		return in_array( $mode, array( 'full', 'true', '1', 'yes', 'content' ), true ) ? 'full' : '';
+	}
+
+	/**
+	 * The description a list shows for an event, as HTML.
+	 *
+	 * "full" is the post content; "excerpt" is the Excerpt field, or else the
+	 * first 55 words of the content. Private events never show one.
+	 *
+	 * @param WP_Post $post  Event.
+	 * @param array   $event Prepared event.
+	 * @param string  $mode  '', 'full' or 'excerpt'.
+	 * @return string
+	 */
+	private static function event_summary( $post, $event, $mode ) {
+		if ( ! $mode || ! empty( $event['is_private'] ) ) {
+			return '';
+		}
+		if ( 'full' === $mode ) {
+			$html = (string) $event['content'];
+		} else {
+			$text = $event['excerpt'] ? $event['excerpt'] : wp_trim_words( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ), 55 );
+			$html = $text ? wpautop( esc_html( $text ) ) : '';
+		}
+		return '' !== trim( wp_strip_all_tags( $html ) ) ? $html : '';
 	}
 
 	/**
@@ -116,7 +160,8 @@ class Outthink_Events_Display {
 				$event['expires']    = Outthink_Events::timeframe_expires( $event['timestamp'], $args['timeframe'] );
 				$event['attributes'] = sprintf( ' data-ot-expires="%d"', $event['expires'] );
 			}
-			$events[] = $event;
+			$event['summary'] = self::event_summary( $post, $event, $args['content'] );
+			$events[]         = $event;
 		}
 		$html                 = self::render_template( $args['view'], $events, $args );
 		self::$rendering_list = false;
@@ -148,6 +193,10 @@ class Outthink_Events_Display {
 	 * @return string
 	 */
 	public static function render( $args, $is_block = false ) {
+		// An [events] list inside an event's own description would render itself forever.
+		if ( self::$rendering_list ) {
+			return '';
+		}
 		$heading = isset( $args['heading'] ) ? (string) $args['heading'] : '';
 		$args  = self::normalize_args( $args );
 		$inner = self::render_inner( $args );
@@ -169,6 +218,9 @@ class Outthink_Events_Display {
 			$attributes['class']         .= ' ot-events--past';
 			$attributes['data-when']      = 'past';
 			$attributes['data-timeframe'] = $args['timeframe'];
+		}
+		if ( $args['content'] ) {
+			$attributes['data-content'] = $args['content'];
 		}
 		// Lets the refresh keep "Edit This Event" links for logged-in editors.
 		if ( is_user_logged_in() ) {
@@ -354,8 +406,9 @@ class Outthink_Events_Display {
 	 * ------------------------------------------------------------------ */
 
 	/**
-	 * [events limit="5" category="speaking,workshops" layout="cards" heading="Upcoming Events"]
+	 * [events limit="5" category="speaking,workshops" layout="cards" heading="Upcoming Events" content="excerpt"]
 	 *
+	 * content="full" or content="excerpt" shows each event's description under its venue and title.
 	 * With a heading, the heading and list disappear entirely when there are no
 	 * upcoming events; without one, the template's empty message shows instead.
 	 *
@@ -369,6 +422,7 @@ class Outthink_Events_Display {
 				'category' => '',
 				'layout'   => 'default',
 				'heading'  => '',
+				'content'  => '',
 			),
 			$atts,
 			'events'
@@ -395,6 +449,7 @@ class Outthink_Events_Display {
 				'limit'     => 0,
 				'category'  => '',
 				'layout'    => 'default',
+				'content'   => '',
 			),
 			$atts,
 			'past_events'
@@ -483,6 +538,7 @@ class Outthink_Events_Display {
 							'limit'    => $attributes['limit'] ?? 0,
 							'category' => $attributes['category'] ?? array(),
 							'layout'   => $attributes['layout'] ?? 'default',
+							'content'  => $attributes['content'] ?? '',
 						),
 						true
 					);
@@ -552,6 +608,11 @@ class Outthink_Events_Display {
 						'pattern' => '^([0-9]{1,4} ?(day|week|month|year)s?|[0-9]{4})?$',
 						'default' => '',
 					),
+					'content'   => array(
+						'type'    => 'string',
+						'pattern' => '^[a-z0-9]*$',
+						'default' => '',
+					),
 				),
 			)
 		);
@@ -575,6 +636,7 @@ class Outthink_Events_Display {
 				'layout'    => $request['layout'],
 				'when'      => $request['when'],
 				'timeframe' => $request['timeframe'],
+				'content'   => $request['content'],
 			)
 		);
 		$inner = self::render_inner( $args );

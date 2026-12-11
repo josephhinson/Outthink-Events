@@ -328,3 +328,20 @@ table.ot_event_list td {
 	}
 	.ot-row__link { justify-self: start; padding-top: 10px; }
 }
+
+/* Event details in Table and Cards, with content="true". */
+.ot-row__content,
+.ot-card__content {
+	margin-top: 14px;
+	font-size: 15px;
+	line-height: 1.6;
+}
+.ot-card__content { margin-bottom: 8px; }
+.ot-row__content > :first-child,
+.ot-card__content > :first-child { margin-top: 0; }
+.ot-row__content > :last-child,
+.ot-card__content > :last-child { margin-bottom: 0; }
+.ot-row__content p,
+.ot-card__content p { margin: 0 0 0.75em; }
+.ot-row__content img,
+.ot-card__content img { max-width: 100%; height: auto; }

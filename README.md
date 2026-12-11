@@ -1,6 +1,6 @@
 # Out:Think Events — how the plugin works
 
-WordPress plugin (v1.10.1) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
+WordPress plugin (v1.11.0) for managing upcoming events. It shows them through a shortcode, a block and a widget, and adds a details box to single event pages. Lists stay correct even when pages are served from a cache: past events disappear in the browser, and fresh data is loaded from a REST endpoint.
 
 Use this guide when designing the front end. It describes the data each template receives, the exact HTML produced today, the markers that must stay for roll-off to work, and the CSS hooks.
 
@@ -68,11 +68,31 @@ Each event is a post of type **`event`** (admin menu: **Events**), edited in the
 
 | Output | How to place it | Options |
 |---|---|---|
-| Event list | Shortcode `[events]` | `limit="5"` (0 or omitted = all), `category="speaking,workshops"` (slugs; any match), `layout="tour"` (see §2b; omitted = default), `heading="Upcoming Events"` (see below) |
-| Past events | Shortcode `[past_events]` | `timeframe="1 year"` or `timeframe="2026"`, `heading="Past Events"`, plus `limit`, `category` and `layout` as above (see below) |
-| Event list | Block **Upcoming Events** (`outthink/events`) | Sidebar: Layout dropdown, number of events (0 = all), category checkboxes. Supports wide/full alignment, margin, padding |
+| Event list | Shortcode `[events]` | `limit="5"` (0 or omitted = all), `category="speaking,workshops"` (slugs; any match), `layout="tour"` (see §2b; omitted = default), `heading="Upcoming Events"` (see below), `content="excerpt"` or `content="full"` (show each event's description; see below) |
+| Past events | Shortcode `[past_events]` | `timeframe="1 year"` or `timeframe="2026"`, `heading="Past Events"`, plus `limit`, `category`, `layout` and `content` as above (see below) |
+| Event list | Block **Upcoming Events** (`outthink/events`) | Sidebar: Layout dropdown, number of events (0 = all), **Event details** dropdown (None / Excerpt / Full description), category checkboxes. Supports wide/full alignment, margin, padding |
 | Event list (compact) | Widget **Upcoming Events Widget** | Title, number of events, category slugs |
 | Event details box | Automatically above the content on single event pages | Or place it manually with `[event_details]` (current event) or `[event_details id="123"]`. Manual placement turns off the automatic box on that page |
+
+### Event details in the list
+
+The `content` option shows a description for each event in the list, below the venue and title. Without it, no description shows.
+
+| Value | Shows |
+|---|---|
+| `content="excerpt"` | The event's **Excerpt** field. If an event has no excerpt, the first 55 words of its description (plain text, ending in "…") |
+| `content="full"` | The full description (the post content), with its formatting. `content="true"` means the same |
+
+It works in `[events]`, `[past_events]` and the block (the **Event details** dropdown), with the Table and Cards layouts. Private events and events with no description show nothing extra. The Classic layout always shows the full description in its own column.
+
+```
+[events heading="Upcoming Events" content="excerpt"]
+[past_events heading="2026 Appearances" timeframe="2026" layout="cards" content="full"]
+```
+
+The description is in `<div class="ot-row__content">` (Table) or `<div class="ot-card__content">` (Cards). Custom layouts can print `$event['summary']`: the HTML to show for the chosen option, or empty. `$args['content']` holds `''`, `'excerpt'` or `'full'`.
+
+An `[events]` or `[past_events]` list placed inside an event's own description is left out of the list, so it can't repeat itself endlessly.
 
 ### Headings and past events
 
@@ -217,6 +237,7 @@ Each prepared event is an array (escape on output; `content` is already-rendered
 | `year` | `2027` | |
 | `date_label` | `Monday, March 1st, 2027` | |
 | `is_multiday` | `true` | Start date before end date |
+| `summary` | `<p>…</p>` | Lists only: the description chosen with `content="excerpt"` / `"full"`, or empty |
 | `start_timestamp`, `start_iso_date`, `start_day`, `start_weekday`, `start_month`, `start_month_short`, `start_month_slug`, `start_month_key`, `start_year` | `2027-01-12`, `12`, … | Same as the values above, for the first day. For single-day events they equal them. Group lists by `start_month_key` |
 | `day_range` | `12–15` · `30–2` | Day, or day range for multi-day events (across months: start day–end day) |
 | `month_range` | `Jan` · `Jan–Feb` | Month, or month range when the event crosses months |

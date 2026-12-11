@@ -66,6 +66,9 @@ $ot_has_events = ! empty( $events );
 				<?php if ( $event['time'] ) : ?>
 					<p class="ot-card__time"><?php echo esc_html( $event['time'] ); ?></p>
 				<?php endif; ?>
+				<?php if ( ! empty( $event['summary'] ) ) : // content="full" or "excerpt" ?>
+					<div class="ot-card__content"><?php echo $event['summary']; // phpcs:ignore WordPress.Security.EscapeOutput -- the_content output or an escaped excerpt. ?></div>
+				<?php endif; ?>
 				<?php if ( $event['details_url'] ) : ?>
 					<a class="ot-card__link"
 						href="<?php echo esc_url( $event['details_url'] ); ?>"

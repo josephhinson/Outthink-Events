@@ -71,6 +71,9 @@ $ot_has_events = ! empty( $events );
 						<?php endif; ?>
 					</p>
 				<?php endif; ?>
+				<?php if ( ! empty( $event['summary'] ) ) : // content="full" or "excerpt" ?>
+					<div class="ot-row__content"><?php echo $event['summary']; // phpcs:ignore WordPress.Security.EscapeOutput -- the_content output or an escaped excerpt. ?></div>
+				<?php endif; ?>
 			</div>
 
 			<?php if ( ! $ot_private && $event['details_url'] ) : ?>

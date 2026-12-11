@@ -76,6 +76,18 @@
 							max: 50,
 							onChange: ( value ) => setAttributes( { limit: value || 0 } ),
 							__nextHasNoMarginBottom: true,
+						} ),
+						el( SelectControl, {
+							label: __( 'Event details', 'outthink-events' ),
+							help: __( 'Shown under each event\'s venue and title (Table and Cards layouts). An event without an excerpt shows the start of its description.', 'outthink-events' ),
+							value: attributes.content || '',
+							options: [
+								{ value: '', label: __( 'None', 'outthink-events' ) },
+								{ value: 'excerpt', label: __( 'Excerpt', 'outthink-events' ) },
+								{ value: 'full', label: __( 'Full description', 'outthink-events' ) },
+							],
+							onChange: ( content ) => setAttributes( { content } ),
+							__nextHasNoMarginBottom: true,
 						} )
 					),
 					el(
